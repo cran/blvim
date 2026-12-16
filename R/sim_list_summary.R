@@ -9,7 +9,7 @@ format.summary_sim_list <- function(x, ...) {
     )
     cli::cli_h2("Median representation")
     cli::cli_h3("Median spatial interaction model")
-    sim_cli_rep(x$median)
+    sim_cli_rep(x$median, with_search = FALSE)
     cli::cli_h3("Homogeneity")
     divid <- cli::cli_div(theme = list(.val = list(digits = 3)))
     cli::cli_ul(
@@ -32,27 +32,26 @@ terminal configuration{?s}")
 #'
 #' The list returned by the function contains the following elements:
 #'
-#' - `median`: the median of the collection, as return by the `median.sim_list()`
-#'   function
+#' - `median`: the median of the collection, as returned by the
+#'   [median.sim_list()] function
 #' - `distortion`: the average distance of all elements of the collection to
 #'  the median model
 #' -  `withinss`: the sum of all pairwise distances between the elements of
 #'  the collection
 #' -  `nb_sims`: the size of the collection
 #'
-#' In addition, if the collection contains non bipartite models, the result
-#' has another element, `nb_configurations` which gives the number of distinct
+#' In addition, if the models of the collection are not bipartite, the result
+#' has another element, `nb_configurations`, which gives the number of distinct
 #' terminal sets in the collection, where the terminals are computed by
-#' `terminals()`, using the `"RW"` definition.
+#' [terminals()], using the `"RW"` definition.
 #'
 #' @param object a collection of spatial interaction models, an object of class
 #'   `sim_list`
-#' [summary.sim_list()]
 #' @param ... additional parameters (not used currently)
 #'
 #' @returns an object of class `summary_sim_list` and `list` with a set of
 #' summary statistics computed on the collection of spatial interaction models
-#' @seealso [median.sim_list()], [terminals()]
+#' @seealso [median.sim_list()], [sim_distance()], [terminals()]
 #' @export
 #'
 #' @examples
@@ -66,10 +65,11 @@ terminal configuration{?s}")
 #'   c(1, 2, 3),
 #'   attractiveness,
 #'   epsilon = 0.1,
-#'   bipartite = FALSE,
+#'   bipartite = FALSE
 #' )
 #' summary(all_flows)
 summary.sim_list <- function(object, ...) {
+  check_not_empty(object)
   median_sim <- median(object, return_distances = TRUE)
   pre <- list(
     median = median_sim,
@@ -77,7 +77,7 @@ summary.sim_list <- function(object, ...) {
     withinss = sum(attr(median_sim, "distances")),
     nb_sims = length(object)
   )
-  if (!any(sapply(object, sim_is_bipartite))) {
+  if (!sim_list_common(object)$bipartite) {
     all_configurations <- lapply(object, terminals, definition = "RW")
     pre$nb_configurations <- length(unique(all_configurations))
   }
@@ -86,6 +86,7 @@ summary.sim_list <- function(object, ...) {
 
 #' @export
 #' @param x an object of class `summary_sim_list` produced by
+#'   [summary.sim_list()]
 #' @rdname summary.sim_list
 print.summary_sim_list <- function(x, ...) {
   cat(format(x, ...), sep = "\n")

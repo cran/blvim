@@ -6,7 +6,7 @@
 \usage{
 \method{autoplot}{sim}(
   object,
-  flows = c("full", "destination", "attractiveness"),
+  flows = c("full", "destination", "attractiveness", "nodal", "main"),
   with_names = FALSE,
   with_positions = FALSE,
   show_destination = FALSE,
@@ -15,14 +15,28 @@
   cut_off = 100 * .Machine$double.eps^0.5,
   adjust_limits = FALSE,
   with_labels = FALSE,
-  ...
+  ...,
+  flow_transform = "identity",
+  flow_linewidth = NULL,
+  flow_alpha = 1,
+  disk_alpha = 1,
+  disk_size = 6,
+  flow_colour = NULL,
+  disk_colour = NULL,
+  location_colours = NULL,
+  disk_colour_by = NULL,
+  flow_colour_by = NULL,
+  name_avoid_flows = getOption("blvim.name_avoid_flows", 0.25),
+  name_locations = c("values", "all"),
+  main_tolerance = 0.1,
+  background = NULL
 )
 }
 \arguments{
 \item{object}{a spatial interaction model object}
 
-\item{flows}{\code{"full"} (default),  \code{"destination"} or \code{"attractiveness"}, see
-details.}
+\item{flows}{\code{"full"} (default), \code{"destination"}, \code{"attractiveness"},
+\code{"nodal"} (non bipartite models only) or \code{"main"}, see details.}
 
 \item{with_names}{specifies whether the graphical representation includes
 location names (\code{FALSE} by default)}
@@ -30,47 +44,182 @@ location names (\code{FALSE} by default)}
 \item{with_positions}{specifies whether the graphical representation is based
 on location positions (\code{FALSE} by default)}
 
-\item{show_destination}{specifies whether the position based \code{"full"} flow
-figure includes a representation of the destination flows (\code{FALSE} by
-default)}
+\item{show_destination}{specifies whether the position-based \code{"full"} or
+\code{"nodal"} or \code{"main"} flow figure includes a representation of the
+destination flows
+(\code{FALSE} by default)}
 
-\item{show_attractiveness}{specifies whether the position based \code{"full"} flow
-figure includes a representation of the attractivenesses  (\code{FALSE} by
-default)}
+\item{show_attractiveness}{specifies whether the position-based \code{"full"} or
+\code{"nodal"} or \code{"main"} flow figure includes a representation of the
+attractivenesses
+(\code{FALSE} by default)}
 
-\item{show_production}{specifies whether the position based \code{"full"} flow
-figure includes a representation of the productions (\code{FALSE} by default)}
+\item{show_production}{specifies whether the position-based \code{"full"} or
+\code{"nodal"} or \code{"main"} flow figure includes a representation of the
+productions
+(\code{FALSE} by default)}
 
-\item{cut_off}{cut off limit for inclusion of a graphical primitive when
+\item{cut_off}{cut-off limit for inclusion of a graphical primitive when
 \code{with_positions = TRUE}. In the full flow matrix representation, segments
-are removed when their flow is smaller than the cut off. In the
+are removed when their flow is smaller than the cut-off. In the
 attractiveness or destination representation, disks are removed when the
-corresponding value is below the cut off.}
+corresponding value is below the cut-off. The cut-off is absolute, in
+the unit of the represented values. The default value,
+\code{100 * sqrt(.Machine$double.eps)} (about 1.5e-6), only removes the
+numerical zeros, such as the inactive destinations.}
 
-\item{adjust_limits}{if \code{FALSE} (default value), the limits of the position
-based graph are not adjusted after removing graphical primitives. This
-eases comparison between graphical representations with different cut off
-value. If \code{TRUE}, limits are adjusted to the data using the standard
+\item{adjust_limits}{if \code{FALSE} (default value), the limits of the
+position-based graph are not adjusted after removing graphical primitives.
+This eases comparison between graphical representations with different
+cut-off values. If \code{TRUE}, limits are adjusted to the data using the standard
 ggplot2 behaviour.}
 
 \item{with_labels}{if \code{FALSE} (default value) names are displayed using plain
-texts. If \code{TRUE}, names are shown using labels.}
+text. If \code{TRUE}, names are shown using labels.}
 
-\item{...}{additional parameters, see details}
+\item{...}{additional (named) parameters of the layer of the arrows of the
+flow maps (\code{flows = "full"}, \code{"nodal"} or \code{"main"} with positions):
+\code{arrow}, \code{arrow.fill}, \code{lineend}, \code{linejoin}, \code{gap}, \code{separation},
+\code{exclusion_radius} and \code{show.legend}, see details. Any other name is an
+error, and a warning is issued when they are given for another
+representation.}
+
+\item{flow_transform}{transformation of the scale that represents the
+individual flows (\code{flows = "full"}, \code{"nodal"} or \code{"main"}): the width of
+the lines
+when \code{with_positions} is \code{TRUE}, the colour of the cells otherwise. It is
+the name of a transformation (e.g. \code{"sqrt"}, or \code{"log10"} for which zero
+flows are missing values) or a transformation object, as for the
+\code{transform} parameter of
+\code{\link[ggplot2:scale_linewidth_continuous]{ggplot2::scale_linewidth_continuous()}}. The default \code{"identity"} makes the
+representation proportional to the flows. As the flows of the BLV models
+are often concentrated on a few destinations, \code{"sqrt"} can reveal the
+smaller flows, which are hardly visible otherwise.}
+
+\item{flow_linewidth}{range of the widths of the lines that represent the
+individual flows when \code{with_positions} is \code{TRUE} (\code{flows = "full"},
+\code{"nodal"} or \code{"main"}): two non negative values, the widths of the
+smallest and of the largest flows, as for the \code{range} parameter of
+\code{\link[ggplot2:scale_linewidth_continuous]{ggplot2::scale_linewidth_continuous()}}. The default \code{NULL} uses
+\code{c(0, 1.5)} for \code{"full"} and \code{c(0.25, 1.5)} for \code{"nodal"} and \code{"main"}.
+Use this parameter rather than adding a linewidth scale to the plot,
+which would replace the scale built from \code{flow_transform} and
+\code{flow_linewidth}.}
+
+\item{flow_alpha}{transparency of the lines that represent the individual
+flows when \code{with_positions} is \code{TRUE} (\code{flows = "full"}, \code{"nodal"} or
+\code{"main"}), a value between 0 (transparent) and 1 (opaque, the default).
+It replaces the deprecated \code{alpha} parameter in \code{...}.}
+
+\item{disk_alpha}{transparency of the disks when \code{with_positions} is \code{TRUE}
+(\code{flows = "destination"} or \code{"attractiveness"}, or disks added with
+\code{show_destination}, \code{show_attractiveness} or \code{show_production}), a value
+between 0 (transparent) and 1 (opaque, the default)}
+
+\item{disk_size}{size of the largest disk when \code{with_positions} is \code{TRUE}
+(same cases as \code{disk_alpha}), a positive number (6 by default): the area
+of each disk is proportional to its value, the largest value giving a
+disk of this size, as with the \code{max_size} parameter of
+\code{\link[ggplot2:scale_size_area]{ggplot2::scale_size_area()}}}
+
+\item{flow_colour}{colour of the lines that represent the individual flows
+when \code{with_positions} is \code{TRUE} (\code{flows = "full"}, \code{"nodal"} or
+\code{"main"}): a single colour, a name such as \code{"darkblue"} or a hexadecimal
+code such as \code{"#08519c"}. The default \code{NULL} gives the default colour of
+the theme of the plot (its ink, black with the default theme), even when
+the theme is added after the plot is built. It replaces the deprecated
+\code{colour} parameter in \code{...}.}
+
+\item{disk_colour}{colour of the disks when \code{with_positions} is \code{TRUE} and
+the disks have a single kind: \code{flows = "destination"} or
+\code{"attractiveness"}, or disks of a single kind added with
+\code{show_destination}, \code{show_attractiveness} or \code{show_production}. A single
+colour, \code{NULL} (default) for the default colour of the theme.}
+
+\item{location_colours}{colours of the disks when the productions and the
+destination values are both shown (\code{show_production = TRUE} with
+\code{show_destination} or \code{show_attractiveness}, bipartite models only): a
+character vector of two colours named \code{"origin"} (the productions) and
+\code{"destination"} (the incoming flows or the attractivenesses), e.g.
+\code{c(origin = "grey50", destination = "darkred")}. The default \code{NULL}
+gives the colours of the default fill scale of ggplot2.}
+
+\item{disk_colour_by}{an expression whose value colours the disks, in the
+same cases as \code{disk_colour} (disks of a single kind), see "Colours mapped
+to values" below. It is evaluated with data masking in the \strong{variables
+of the locations of the disks} (see \code{\link[=location_variables]{location_variables()}}), with their
+names as is: the variables of the destinations for the incoming flows and
+the attractivenesses, those of the origins for the productions. It must
+give one value per location, e.g. \code{region} or \code{population > 1e5}.}
+
+\item{flow_colour_by}{an expression whose value colours the arrows of the
+flow maps (\code{flows = "full"}, \code{"nodal"} or \code{"main"} with
+\code{with_positions = TRUE}), see "Colours mapped to values" below. It is
+evaluated with data masking in the \strong{columns of the individual flows},
+those of
+\code{fortify(object, flows, with_positions = TRUE, with_names = TRUE, with_variables = TRUE)}: \code{origin_idx}, \code{destination_idx}, \code{flow},
+\code{origin_name}, \code{destination_name}, the coordinates and the variables of
+both ends of the flows \strong{prefixed} by \code{origin_} and \code{destination_} (e.g.
+\code{destination_region}). It must give one value per drawn flow.}
+
+\item{name_avoid_flows}{the arrows avoided by the names on the flow maps
+with names (\code{flows = "full"}, \code{"nodal"} or \code{"main"} with
+\code{with_positions = TRUE} and \code{with_names = TRUE}): a single number between 0
+and 1, the names avoid the drawn arrows whose flow is at least this
+fraction of the largest drawn flow (0 for all the drawn arrows). \code{NULL} or
+\code{NA} disables this repulsion. The default value is given by the package
+option \code{blvim.name_avoid_flows}, 0.25 when it is not set: use
+\code{options(blvim.name_avoid_flows = NA)} to disable the repulsion globally.
+The width of the zones avoided along the arrows is set by the
+option \code{blvim.name_avoid_size} (the \code{point.size} of ggrepel, 1 by
+default, see \link{blvim-package}). This argument has no effect without the
+ggrepel package, as the names are then placed next to the locations
+without repulsion.}
+
+\item{name_locations}{the locations named on the flow maps with names
+(same cases as \code{name_avoid_flows}): \code{"values"} (default) names the
+locations whose represented value is above \code{cut_off}, that is the
+locations of the disks, or without disks the destinations whose
+destination flow is above \code{cut_off}, while \code{"all"} also names every
+location at an end (origin or destination) of a drawn arrow, each
+location being named once (in each panel of \code{\link[=grid_autoplot]{grid_autoplot()}}).}
+
+\item{main_tolerance}{the relative tolerance of the main flows
+(\code{flows = "main"}), a single number in \eqn{[0, 1)} (0.1 by default): the
+main flows of an origin are its flows that are at least
+\code{1 - main_tolerance} times its largest flow, see \code{\link[=main_flows]{main_flows()}}. With 0,
+only the largest flow of each origin is kept (all of them when they are
+exactly tied). A warning is issued when it is given for another
+representation.}
+
+\item{background}{a background drawn below all the layers of the maps
+(\code{with_positions = TRUE}): a ggplot2 layer, such as
+\code{ggplot2::geom_sf(data = borders)} for the borders of regions (an sf
+object) or \code{\link[ggplot2:annotation_raster]{ggplot2::annotation_raster()}} for an image, or a list of
+layers, drawn in their order. The layers keep their own data and do not
+inherit the aesthetics of the map (\code{inherit.aes = FALSE}); they are
+repeated in all the panels. \code{NULL} (default) draws no background. A
+warning is issued when it is given for a figure that is not a map. With
+\code{\link[ggplot2:geom_sf]{ggplot2::geom_sf()}}, ggplot2 uses \code{\link[ggplot2:coord_sf]{ggplot2::coord_sf()}} by default, and
+a coordinate system added to the plot, e.g.
+\code{coord_sf(crs = "epsg:4326")}, replaces it. Unless \code{adjust_limits} is
+\code{TRUE}, the limits of the map remain those of the locations, whatever
+the extent of the background; otherwise, they include the background
+(the limits of \code{\link[ggplot2:coord_sf]{ggplot2::coord_sf()}}, \code{xlim} and \code{ylim}, restrict them).}
 }
 \value{
 a ggplot object
 }
 \description{
-This function represents graphical the flows of a spatial interaction model,
-in different direct or aggregated forms.
+This function graphically represents the flows of a spatial interaction
+model, in different direct or aggregated forms.
 }
 \details{
 The graphical representation depends on the values of \code{flows} and
 \code{with_positions}. It is based on the data frame representation produced by
 \code{\link[=fortify.sim]{fortify.sim()}}.
 
-If \code{with_position} is \code{FALSE} (default value), the graphical representations
+If \code{with_positions} is \code{FALSE} (default value), the graphical representations
 are "abstract". Depending on \code{flows} we have the following representations:
 \itemize{
 \item \code{"full"}: this is the default case for which the full flow matrix is
@@ -78,7 +227,7 @@ represented. It is extracted from the spatial interaction model with
 \code{\link[=flows]{flows()}} and displayed using a matrix representation with origin locations
 in rows and destination locations in columns. The colour of a cell
 corresponds to the intensity of a flow between the corresponding locations.
-To mimic the standard top to bottom reading order of a flow matrix, the top
+To mimic the standard top-to-bottom reading order of a flow matrix, the top
 row of the graphical representation corresponds to the first origin location.
 \item \code{"destination"}: the function computes the
 incoming flows for destination locations (using \code{\link[=destination_flow]{destination_flow()}}) and
@@ -88,32 +237,54 @@ flow);
 attractivenesses of the destination locations (as given by
 \code{\link[=attractiveness]{attractiveness()}}). This is interesting for dynamic models where those
 values are updated during the iterations (see \code{\link[=blvim]{blvim()}} for details). When
-the calculation has converged (see \code{\link[=sim_converged]{sim_converged()}}), both \code{"destination"}
-and \code{"attractiveness"} graphics should be almost identical.
+the calculation has converged (see \code{\link[=sim_converged]{sim_converged()}}), the incoming flow of
+each destination is its attractiveness multiplied by its conversion factor
+(see \code{\link[=sim_conversion]{sim_conversion()}}): the \code{"destination"} and \code{"attractiveness"}
+graphics are then almost identical when all the conversion factors are
+equal to one (the default), identical up to scale when they are equal, and
+different otherwise.
+\item \code{"nodal"}: as for \code{"full"}, the flow matrix is represented, but only
+with the nodal flows, the other flows being set to zero. The nodal flows are
+the largest flows of the locations that are not terminals, according to
+Nystuen and Dacey's definition (see \code{\link[=nd_graph]{nd_graph()}} and \code{\link[=terminals]{terminals()}}). They
+are only defined for non bipartite models.
+\item \code{"main"}: as for \code{"nodal"}, the flow matrix is represented, but only with
+the main flows, the other flows being set to zero. The main flows of an
+origin are the flows to its main destinations, those to which it sends at
+least \code{1 - main_tolerance} times its largest flow (see \code{\link[=main_flows]{main_flows()}}): each
+row has at least one non zero cell, and several ones when the largest flows
+of the origin are tied or almost tied. Contrarily to the nodal flows, the
+main flows are defined for all the models, bipartite or not, and for all
+the origins. In non bipartite models, the flow of a location to itself
+competes as any other flow: the main destination of a location can be
+itself (a cell of the diagonal).
 }
 
-When the \code{with_names} parameter is \code{TRUE}, the location names
-(\code{\link[=location_names]{location_names()}}) are used to label the axis of the graphical
-representation. If names are not specified, they are replaced by indexes.
+The names of the locations are shown with \code{with_names = TRUE}, see the
+section "Names".
 
 When the  \code{with_positions} parameter is \code{TRUE}, the location positions
 (\code{\link[=location_positions]{location_positions()}}) are used to produce more "geographically informed"
-representations. Notice that if no positions are known for the locations, the
-use of \code{with_positions = TRUE} is an error. Depending on \code{flows} we have the
+representations. Note that if no positions are known for the locations,
+using \code{with_positions = TRUE} is an error. Depending on \code{flows} we have the
 following representations:
 \itemize{
 \item \code{"full"}: this is the default case for which the full flow matrix is
 represented. Positions for both origin and destination locations are needed.
 The representation uses arrows from origin location positions to destination
-location positions. The thickness of the lines (\code{linewidth} aesthetics) is
-proportional to the flows. Only segments that carry a flow above the
-\code{cut_off} value are included. When the spatial interaction model is not
-bipartite (see \code{\link[=sim_is_bipartite]{sim_is_bipartite()}}), zero length segments corresponding to
-self exchange are removed. Additional parameters in \code{...} are submitted to
-\code{\link[ggplot2:geom_segment]{ggplot2::geom_segment()}}. This can be used to override defaults parameters
-used for the arrow shapes, for instance. Those parameters must be named. In
-addition to the individual flows, the representation can include location
-based information. If \code{show_production} is \code{TRUE}, the production constraints
+location positions. The thickness of the lines (\code{linewidth} aesthetic) is
+proportional to the flows, from 0 for the smallest flow to 1.5 for the
+largest one (this can be changed with \code{flow_linewidth}). Only segments that
+carry a flow above the \code{cut_off} value are included. When the spatial
+interaction model is not bipartite (see \code{\link[=sim_is_bipartite]{sim_is_bipartite()}}), zero-length
+segments corresponding to self-exchanges are removed. The segments, their
+arrowheads and their spacing are described in the section "Arrows of the
+flow maps". The segments have the default colour of the
+theme (black with the default theme), the colour \code{flow_colour}, or
+colours that show a value of the flows (\code{flow_colour_by}, see the section
+"Colours mapped to values"). In addition to
+the individual flows, the representation can include location-based
+information. If \code{show_production} is \code{TRUE}, the production constraints
 (obtained by \code{\link[=production]{production()}}) are shown as disks centred on the origin
 locations. If \code{show_destination} is \code{TRUE}, incoming flows (obtained by
 \code{\link[=destination_flow]{destination_flow()}}) are shown as disks centred on the destination
@@ -122,32 +293,166 @@ locations. If \code{show_attractiveness} is \code{TRUE}, attractivenesses (obtai
 \code{show_destination} and \code{show_attractiveness} are not compatible (only one can
 be \code{TRUE}). \code{show_production} is compatible with \code{show_destination} or
 \code{show_attractiveness} for bipartite models only (see \code{\link[=sim_is_bipartite]{sim_is_bipartite()}}).
-When disks are used, segments are drawn without arrows, while the default
-drawing uses arrows. This can be modified with the additional parameters.
-\item \code{"destination"}: the function draws a disk at each destination location
-using for the \code{size} aesthetics the incoming flow at this destination
+The areas of the disks are proportional to the values they represent
+(\code{\link[ggplot2:scale_size_area]{ggplot2::scale_size_area()}}), the largest value giving a disk of size
+\code{disk_size} (6 by default). The disks are opaque by default: \code{disk_alpha}
+sets their transparency. They have the default colour of the points of the
+theme (black with the default theme), the colour \code{disk_colour}, or colours
+that show a value of the locations (\code{disk_colour_by}, see the section
+"Colours mapped to values"). When
+both productions and destination values are shown, the disks are coloured
+by kind of location instead, with the colours of \code{location_colours} (by
+default those of the default fill scale of ggplot2). Use \code{disk_size} rather
+than adding a size scale to the plot, which would replace the scale built
+by the function (ggplot2 reports it): the segments still stop at the border
+of the disks with another size scale (see the section "Arrows of the flow
+maps"), assuming the default stroke of \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.
+\item \code{"nodal"}: the representation is the one of \code{"full"} (including the
+optional disks), restricted to the nodal flows (see above). Each location
+that is not a terminal is linked to the location to which it sends its
+largest flow: in a model where the terminals are the active destinations,
+this shows the catchment areas of the destinations. As all the
+nodal flows are significant, the thickness of the lines starts by default
+at 0.25 instead of 0.
+\item \code{"main"}: the representation is the one of \code{"nodal"} (including the
+optional disks and the thickness of the lines starting at 0.25), restricted
+to the main flows (see above): each origin is linked to its main
+destinations, which shows where the trips of each location mainly go, also
+in bipartite models. As the zero-length segments of \code{"full"}, the main flow
+of a location to itself (in non bipartite models) is not drawn: a location
+whose main destination is itself has no outgoing arrow (it has outgoing
+arrows when other destinations are almost tied with itself).
+\item \code{"destination"}: the function draws a disk at each destination location,
+with an area proportional to the incoming flow at this destination
 location (using \code{\link[=destination_flow]{destination_flow()}}). Only destinations with an incoming
-flow above  the \code{cut_off} value are included.
-\item \code{"attractiveness"}: the function draws a disk at each destination location
-using for the \code{size} aesthetics the attractiveness of the destination. When
-the calculation has converged (see \code{\link[=sim_converged]{sim_converged()}}), both \code{"destination"}
-and \code{"attractiveness"} graphics should be almost identical. Only destinations
-with an attractiveness above  the \code{cut_off} value are included.
+flow above the \code{cut_off} value are included. As above, the disks are opaque
+and of the colour of the theme by default (see \code{disk_alpha} and
+\code{disk_colour}), and the size of the largest disk is given by \code{disk_size}.
+\item \code{"attractiveness"}: the function draws a disk at each destination
+location, with an area proportional to the attractiveness of the
+destination. When the calculation has converged (see \code{\link[=sim_converged]{sim_converged()}}),
+the \code{"destination"} and \code{"attractiveness"} graphics are almost identical
+when all the conversion factors are equal to one (see \code{\link[=sim_conversion]{sim_conversion()}}),
+and differ by these factors otherwise. Only destinations
+with an attractiveness above the \code{cut_off} value are included.
+}
+}
+\section{Arrows of the flow maps}{
+
+On the flow maps (\code{flows = "full"}, \code{"nodal"} or \code{"main"} with
+\code{with_positions = TRUE}), the segments are drawn by a layer similar to
+\code{\link[ggplot2:geom_segment]{ggplot2::geom_segment()}}, to which the additional parameters in \code{...} are
+passed (they must be named): \code{arrow} (see \code{\link[ggplot2:arrow]{ggplot2::arrow()}}, \code{NULL} to
+remove the arrowheads), \code{arrow.fill}, \code{lineend} and \code{linejoin}, and the
+\code{separation}, \code{gap} and \code{exclusion_radius} described below. The segments
+are opaque by default: \code{flow_alpha} sets their transparency (e.g. to keep
+the names readable where they overlap the arrows).
+
+The length of the arrowheads given by \code{arrow} (1.5 mm by default) is the
+one of the thinnest lines: the arrowheads grow with the width of the lines
+(by this width), but take at most half of the visible length of the
+segments. When the flows in both directions between two locations are
+drawn (in non bipartite models), the two segments are drawn side by side,
+separated by \code{separation} mm (0.5 by default, \code{NULL} to draw them on top of
+each other).
+
+When disks are used, the segments stop at \code{gap} mm (0.75 by default) from
+their border, so that the arrowheads remain visible. With or without
+disks, the segments are kept at \code{exclusion_radius} mm (1.5 by default, 0 to
+draw the segments up to the locations) from the locations, so that the
+arrowheads that converge on a location without disk do not overlap: the
+segments stop at the furthest of this distance and of \code{gap} mm from the
+disk. The radius can also be a grid unit, such as \code{unit(0.03, "snpc")}
+for 3 \% of the smaller side of the panel. When the arrowheads are relative
+to the panels (e.g. \code{arrow = arrow(length = unit(0.015, "npc"))}), they
+are small on the many panels of \code{\link[=grid_autoplot]{grid_autoplot()}}, and a smaller radius
+(e.g. 1 mm) avoids large empty zones around the locations that receive
+many flows.
 }
 
-For the position based representations and when \code{with_names} is \code{TRUE}, the
-names of the destinations are added to the graphical representation . If
+\section{Names}{
+
+When the \code{with_names} parameter is \code{TRUE}, the location names
+(\code{\link[=location_names]{location_names()}}) are used to label the axes of the graphical
+representation. If names are not specified, they are replaced by indexes.
+In the matrix representations of the flows and in the bar plots, the
+destinations are shown from left to right in their order, and their names
+are displayed vertically when they would overlap otherwise (adding a
+complete theme such as \code{\link[ggplot2:theme_light]{ggplot2::theme_light()}} cancels this setting).
+
+For the position-based representations and when \code{with_names} is \code{TRUE}, the
+names of the destinations are added to the graphical representation. If
 \code{with_labels} is \code{TRUE} the names are represented as labels instead of plain
-texts (see \code{\link[ggplot2:geom_text]{ggplot2::geom_label()}}). If the \code{ggrepel} package is installed,
-its functions are used instead of \code{ggplot2} native functions. When disks are
+text (see \code{\link[ggplot2:geom_label]{ggplot2::geom_label()}}). If the \code{ggrepel} package is installed,
+its functions are used instead of \code{ggplot2} native functions, and the names
+are kept away from the disks, whatever their size. When disks are
 used to show aggregated flows, the names match the chosen locations: for
 destination flow and attractiveness, destination locations are named, while
 for production, origin locations are named (they can be both named when the
-model is bipartite).
+model is bipartite). On the flow maps (\code{"full"}, \code{"nodal"} and \code{"main"}),
+the named
+locations are those whose represented value is above \code{cut_off} (the disks,
+or the destinations whose destination flow is above \code{cut_off} without
+disks): \code{name_locations = "all"} also names the locations at an end of a
+drawn arrow. With ggrepel, the names of the flow maps are also kept away
+from the largest arrows, those whose flow is at least the fraction
+\code{name_avoid_flows} of the largest drawn flow (0.25 by default).
 }
+
+\section{Colours mapped to values}{
+
+On the maps, the colours of the disks and of the arrows can show a value
+of the locations or of the flows, such as a region, while the sizes of the
+disks and the widths of the arrows keep showing the flows:
+\itemize{
+\item \code{disk_colour_by} colours the disks by a value of their locations. It is
+evaluated in the variables of the locations of the disks
+(\code{\link[=location_variables]{location_variables()}}), designated by their names, e.g.
+\code{disk_colour_by = region} for a \code{region} variable;
+\item \code{flow_colour_by} colours the arrows by a value of the flows. It is
+evaluated in the data frame of the individual flows (see
+\code{\link[=fortify.sim]{fortify.sim()}}), where the variables of the locations are prefixed by
+the end of the flow: \code{flow_colour_by = destination_region} shows where
+each region draws its visitors from, \code{origin_region} where each region
+sends its trips, and \code{origin_region == destination_region} separates the
+flows within the regions from the flows between them. The indexes of the
+locations are always available, even without variables: with
+\code{flows = "nodal"}, \code{flow_colour_by = factor(destination_idx)} shows the
+catchment area of each terminal, and with \code{flows = "main"} the main
+destination of each origin.
+}
+
+Both arguments use data masking, as in dplyr: they accept a name, an
+expression of the names (computed values), or a vector with one value per
+location or per flow. A name of the data takes precedence over an object
+of the same name in the calling environment: use \code{.env$x} to designate the
+object. An unknown name gives an error that lists the available names.
+Run \code{fortify(object, with_positions = TRUE, with_names = TRUE, with_variables = TRUE)} to see the columns available to \code{flow_colour_by}.
+
+The values can be categorical (a factor, a character or logical vector) or
+numeric: convert numeric codes, such as the codes of the regions of
+\link{french_cities}, to factors with \code{\link[=factor]{factor()}}. The disks use the fill scale
+and the arrows the colour scale of ggplot2, with their default palettes,
+so that both can be changed by adding a scale to the plot, e.g.
+\code{ggplot2::scale_fill_manual()} and \code{ggplot2::scale_colour_manual()}, or
+\code{\link[ggplot2:scale_colour_viridis_c]{ggplot2::scale_colour_viridis_c()}} for numeric values. A palette
+distinguishable by colour blind readers is obtained with
+\code{values = grDevices::palette.colors()} (Okabe-Ito, 9 colours). Thin
+arrows are hard to tell apart by colour: prefer a few categories, and
+thicker lines (\code{flow_linewidth}). The titles of the legends are the
+expressions, which can be changed with \code{\link[ggplot2:labs]{ggplot2::labs()}} (\code{fill} for the
+disks, \code{colour} for the arrows).
+
+A mapping cannot be combined with the fixed colour of the same elements
+(\code{disk_colour}, \code{flow_colour}), and \code{disk_colour_by} cannot be used when
+the productions and the destination values are both shown, as the colour
+of the disks gives then their kind (see \code{location_colours}).
+}
+
 \examples{
-\dontshow{if (requireNamespace("ggplot2", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontshow{if (rlang::is_installed(c("ggplot2", "sf"))) withAutoprint(\{ # examplesIf}
 positions <- as.matrix(french_cities[1:10, c("th_longitude", "th_latitude")])
+colnames(positions) <- c("longitude", "latitude")
 distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
 production <- rep(1, 10)
 attractiveness <- log(french_cities$area[1:10])
@@ -162,59 +467,82 @@ flows <- blvim(distances, production, 1.5, 1 / 150, attractiveness,
   ),
   bipartite = FALSE
 )
-ggplot2::autoplot(flows)
+## flow matrix
+ggplot2::autoplot(flows, with_names = TRUE)
 ## bar plots should be almost identical if convergence occurred
 sim_converged(flows)
-ggplot2::autoplot(flows, "destination")
-ggplot2::autoplot(flows, "attractiveness")
-## names inclusion
-ggplot2::autoplot(flows, "destination", with_names = TRUE) +
-  ggplot2::coord_flip()
-ggplot2::autoplot(flows, with_names = TRUE) +
-  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90))
-## positions
-ggplot2::autoplot(flows, "attractiveness", with_positions = TRUE) +
-  ggplot2::scale_size_continuous(range = c(0, 6)) +
-  ggplot2::coord_sf(crs = "epsg:4326")
+ggplot2::autoplot(flows, "destination", with_names = TRUE)
+ggplot2::autoplot(flows, "attractiveness", with_names = TRUE)
+## positions (see the graphics vignette for the other maps and options)
 ggplot2::autoplot(flows, "destination",
   with_positions = TRUE,
   with_names = TRUE
 ) +
-  ggplot2::scale_size_continuous(range = c(0, 6)) +
   ggplot2::coord_sf(crs = "epsg:4326")
-ggplot2::autoplot(flows, "destination",
-  with_positions = TRUE,
-  with_names = TRUE, with_labels = TRUE
-) +
-  ggplot2::scale_size_continuous(range = c(0, 6)) +
-  ggplot2::coord_sf(crs = "epsg:4326")
-ggplot2::autoplot(flows, with_positions = TRUE) +
-  ggplot2::scale_linewidth_continuous(range = c(0, 2)) +
-  ggplot2::coord_sf(crs = "epsg:4326")
+## individual flows combined with destination flows: the segments stop at
+## the border of the disks, here with closed arrowheads (arrow = NULL and
+## separation = NULL draw the two-way flows on top of each other without
+## arrowheads)
 ggplot2::autoplot(flows,
-  with_positions = TRUE,
-  arrow = ggplot2::arrow(length = ggplot2::unit(0.025, "npc"))
+  with_positions = TRUE, show_destination = TRUE,
+  arrow = ggplot2::arrow(length = ggplot2::unit(2.5, "mm"), type = "closed")
 ) +
-  ggplot2::scale_linewidth_continuous(range = c(0, 2)) +
   ggplot2::coord_sf(crs = "epsg:4326")
-## individual flows combined with destination flows
-## no arrows
-ggplot2::autoplot(flows,
-  with_positions = TRUE,
-  show_destination = TRUE
+## two-way flows, drawn side by side: a model with more active destinations,
+## without the smallest flows, with thicker lines and a wider separation
+two_way <- blvim(distances, production, 1.2, 1 / 150, attractiveness,
+  origin_data = list(
+    names = french_cities$name[1:10],
+    positions = positions
+  ),
+  destination_data = list(
+    names = french_cities$name[1:10],
+    positions = positions
+  ),
+  bipartite = FALSE
+)
+ggplot2::autoplot(two_way,
+  with_positions = TRUE, show_destination = TRUE, cut_off = 0.05,
+  flow_linewidth = c(0.5, 2.5), separation = 1
 ) +
-  ggplot2::scale_linewidth_continuous(range = c(0, 2)) +
   ggplot2::coord_sf(crs = "epsg:4326")
-## readding arrows
-ggplot2::autoplot(flows,
+## nodal flows (largest flows of the non terminal locations) combined with
+## the attractivenesses
+ggplot2::autoplot(flows, "nodal",
   with_positions = TRUE,
-  show_destination = TRUE,
-  arrow = ggplot2::arrow(length = ggplot2::unit(0.025, "npc"))
+  show_attractiveness = TRUE, with_names = TRUE
 ) +
-  ggplot2::scale_linewidth_continuous(range = c(0, 2)) +
   ggplot2::coord_sf(crs = "epsg:4326")
+## main flows: the destinations that receive at least 90\% of the largest
+## flow of each city (the arrows of the cities whose main destination is
+## themselves are not drawn)
+ggplot2::autoplot(two_way, "main",
+  with_positions = TRUE, show_destination = TRUE, with_names = TRUE
+) +
+  ggplot2::coord_sf(crs = "epsg:4326")
+## colours mapped to values (see the section "Colours mapped to values"):
+## variables of the locations, here the region of each city as a factor
+destination_variables(two_way) <- data.frame(
+  region = factor(french_cities$region[1:10])
+)
+## disks coloured by the region of the destinations (unprefixed variable),
+## arrows by the region of the destination of the flows (prefixed column)
+ggplot2::autoplot(two_way,
+  with_positions = TRUE, show_destination = TRUE, cut_off = 0.05,
+  disk_colour_by = region, flow_colour_by = destination_region
+) +
+  ggplot2::coord_sf(crs = "epsg:4326")
+\donttest{
+## only the largest flow of each city
+ggplot2::autoplot(two_way, "main", main_tolerance = 0, with_names = TRUE)
+}
 \dontshow{\}) # examplesIf}
 }
 \seealso{
-\code{\link[=fortify.sim]{fortify.sim()}}
+\code{\link[=fortify.sim]{fortify.sim()}} for the underlying data, \code{\link[=autoplot.sim_list]{autoplot.sim_list()}} for
+collections of models, \code{\link[=grid_autoplot]{grid_autoplot()}} for models in a data frame,
+\code{\link[=location_autoplot]{location_autoplot()}} for any value attached to the locations,
+\code{\link[=nd_graph]{nd_graph()}} for the nodal flows, \code{\link[=main_flows]{main_flows()}} for the main flows, and
+\code{vignette("graphics")} for a presentation of the graphical
+representations.
 }

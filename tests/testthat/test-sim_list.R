@@ -8,7 +8,6 @@ test_that("sim_list construction works as expected", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   model_list <- as.list(models)
@@ -38,7 +37,6 @@ test_that("sim_list is a list", {
     alphas,
     betas,
     config$Z,
-    epsilon = 0.1,
     iter_max = 5000,
     precision = .Machine$double.eps^0.5
   )
@@ -64,7 +62,6 @@ test_that("sim_list prints as expected", {
     alphas,
     betas,
     config$Z,
-    epsilon = 0.1,
     iter_max = 5000,
     precision = .Machine$double.eps^0.5
   )
@@ -80,7 +77,6 @@ test_that("sim_list attractivenesses extraction works", {
     alphas,
     betas,
     config$Z,
-    epsilon = 0.1,
     iter_max = 5000,
     precision = .Machine$double.eps^0.5
   )
@@ -101,7 +97,6 @@ test_that("sim_list destination flows extraction works", {
     alphas,
     betas,
     config$Z,
-    epsilon = 0.1,
     iter_max = 5000,
     precision = .Machine$double.eps^0.5
   )
@@ -123,7 +118,6 @@ test_that("sim_list is_terminal extraction works", {
     betas,
     config$Z,
     bipartite = FALSE,
-    epsilon = 0.1,
     iter_max = 5000,
     precision = .Machine$double.eps^0.5
   )
@@ -144,12 +138,12 @@ test_that("sim_list grid_* redundant functions work as expected", {
     alphas,
     betas,
     config$Z,
-    epsilon = 0.1,
     iter_max = 400,
     precision = .Machine$double.eps^0.5
   )
   expect_equal(grid_sim_converged(models), sim_converged(models))
   expect_equal(grid_sim_iterations(models), sim_iterations(models))
+  expect_equal(grid_sim_potential(models), sim_potential(models))
   expect_equal(grid_diversity(models), diversity(models))
 })
 
@@ -174,7 +168,6 @@ test_that("sim_list common information restoration works", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   expect_equal(costs(models), config$costs)
@@ -195,7 +188,6 @@ test_that("sim_list modifications", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   save_one <- models[[1]]
@@ -224,7 +216,6 @@ test_that("sim_list modifications", {
     betas,
     config2$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   expect_error(models[[1]] <- models2[[1]])
@@ -241,7 +232,6 @@ test_that("sim_list out of range access tentative are detected", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   expect_error(models[c(1, 5, 20)], regexp = "out of range value")
@@ -258,7 +248,6 @@ test_that("sim_list c concatenates sim_lists correctly", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   res <- c(models, models)
@@ -275,7 +264,6 @@ test_that("sim_list c concatenates sim_lists correctly", {
     5,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   res2 <- c(models, a_model)
@@ -296,7 +284,6 @@ test_that("sim_list c detects errors", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   expect_error(c(models, 1L))
@@ -307,7 +294,6 @@ test_that("sim_list c detects errors", {
     betas,
     config2$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   expect_error(c(models, models2))
@@ -330,7 +316,6 @@ test_that("sim_list conversion to data frame", {
     betas,
     config$Z,
     iter_max = 5000,
-    epsilon = 0.1,
     precision = .Machine$double.eps^0.5
   )
   models_df <- as.data.frame(models, sim_column = "aname")
@@ -341,4 +326,131 @@ test_that("sim_list conversion to data frame", {
   expect_identical(models_df$aname, I(models))
   ## error case
   expect_error(as.data.frame(models, sim_column = 1:2))
+})
+
+test_that("sim_list rejects models with different bipartite statuses", {
+  config <- create_locations(10, 10, seed = 21, symmetric = TRUE)
+  models <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z,
+    bipartite = FALSE
+  )
+  models_b <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z,
+    bipartite = TRUE
+  )
+  ## the bipartite status is part of the common content
+  expect_false(attr(models, "common")$bipartite)
+  expect_true(attr(models_b, "common")$bipartite)
+  expect_null(unclass(models)[[1]]$bipartite)
+  expect_false(sim_is_bipartite(models[[2]]))
+  expect_true(sim_is_bipartite(models_b[[2]]))
+  expect_error(sim_list(list(models[[1]], models_b[[1]])), "bipartite status")
+  expect_error(c(models, models_b), "bipartite status")
+  expect_error(c(models, models_b[[1]]), "bipartite status")
+  expect_error(models[1:2] <- models_b[1:2], "bipartite status")
+  expect_error(models[[1]] <- models_b[[1]], "bipartite status")
+  ## the setters use the common bipartite status
+  origin_names(models) <- letters[1:10]
+  for (k in seq_along(models)) {
+    expect_identical(destination_names(models[[k]]), letters[1:10])
+  }
+  origin_names(models_b) <- letters[1:10]
+  expect_null(destination_names(models_b))
+  ## sim_list() needs at least one model
+  expect_error(sim_list(list()), "at least one")
+})
+
+test_that("sim_list stores replaced models without their common content", {
+  config <- create_locations(10, 15, seed = 12)
+  models <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z
+  )
+  models[[1]] <- models[[4]]
+  expect_identical(unclass(models)[[1]], unclass(models)[[4]])
+  expect_identical(models[[1]], models[[4]])
+})
+
+test_that("sim_list objects without a common bipartite status are supported", {
+  config <- create_locations(10, 10, seed = 2, symmetric = TRUE)
+  models <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z,
+    bipartite = FALSE
+  )
+  ## sim_list objects created by blvim 0.1.1 keep the bipartite status in
+  ## their elements
+  old_models <- structure(
+    lapply(unclass(models), function(x) {
+      x$bipartite <- FALSE
+      x
+    }),
+    common = attr(models, "common")[c("costs", "origin", "destination")],
+    class = class(models)
+  )
+  expect_false(sim_is_bipartite(old_models[[1]]))
+  for (k in seq_along(models)) {
+    expect_mapequal(unclass(old_models[[k]]), unclass(models[[k]]))
+  }
+  origin_names(old_models) <- letters[1:10]
+  expect_identical(destination_names(old_models[[2]]), letters[1:10])
+  expect_equal(
+    summary(old_models)$nb_configurations,
+    summary(models)$nb_configurations
+  )
+})
+
+test_that("empty sim_list objects are supported", {
+  config <- create_locations(10, 10, seed = 3, symmetric = TRUE)
+  models <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z,
+    bipartite = FALSE
+  )
+  empty <- models[integer()]
+  expect_length(empty, 0)
+  expect_snapshot(print(empty))
+  ## setters
+  origin_names(empty) <- letters[1:10]
+  expect_identical(destination_names(empty), letters[1:10])
+  destination_positions(empty) <- config$pd
+  expect_identical(origin_positions(empty), config$pd)
+  origin_variables(empty) <- data.frame(v = 1:10)
+  expect_identical(destination_variables(empty), data.frame(v = 1:10))
+  expect_error(origin_names(empty) <- letters[1:3])
+  ## the models can be added back
+  location_names(models) <- location_names(empty)
+  location_positions(models) <- location_positions(empty)
+  location_variables(models) <- location_variables(empty)
+  expect_identical(c(empty, models), models)
+  ## grid accessors
+  for (values in list(
+    grid_attractiveness(empty),
+    grid_destination_flow(empty),
+    grid_is_terminal(empty)
+  )) {
+    expect_identical(dim(values), c(0L, 10L))
+    expect_identical(colnames(values), letters[1:10])
+  }
+  expect_identical(grid_diversity(empty), numeric())
+  expect_identical(grid_sim_converged(empty), logical())
+  expect_identical(grid_sim_iterations(empty), integer())
+  expect_identical(grid_sim_potential(empty), numeric())
+  expect_length(sim_distance(empty), 0)
+  expect_s3_class(sim_distance(empty), "dist")
+  empty_df <- sim_df(empty)
+  expect_true(is_sim_df(empty_df))
+  expect_identical(nrow(empty_df), 0L)
+  ## statistics need at least one model
+  expect_error(median(empty), "at least one")
+  expect_error(quantile(empty), "at least one")
+  expect_error(summary(empty), "at least one")
+})
+
+test_that("sim_distance supports a single model", {
+  config <- create_locations(10, 15, seed = 3)
+  models <- grid_blvim(config$costs, config$X, c(1.25, 1.5), c(2, 4),
+    config$Z
+  )
+  one_dist <- sim_distance(models[2])
+  expect_s3_class(one_dist, "dist")
+  expect_identical(attr(one_dist, "Size"), 1L)
+  expect_identical(as.matrix(one_dist), matrix(0, 1, 1, dimnames = list(1, 1)))
 })

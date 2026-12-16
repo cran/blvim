@@ -17,14 +17,38 @@ status](https://fabrice-rossi.r-universe.dev/blvim/badges/checks)](https://fabri
 interaction model**. The model is described in [Wilson, A. (2008),
 “Boltzmann, Lotka and Volterra and spatial structural evolution: an
 integrated methodology for some dynamical systems”, J. R. Soc.
-Interface, 5:865–871](http://dx.doi.org/10.1098/rsif.2007.1288).
+Interface, 5:865–871](https://doi.org/10.1098/rsif.2007.1288).
 
 The package’s primary goal is to provide a fast implementation of the
 BLV model, complete with a collection of tools designed to explore the
 results through statistical summaries and graphical representations. The
 secondary goal is to facilitate the systematic assessment of how model
 parameters impact the results, again using summaries and graphical
-representations (see `vignette("grid")` for details on this aspect).
+representations (see `vignette("grid")` for details on this aspect). Its
+main features are:
+
+- fast algorithms for the equilibria of the model, which maximise the
+  potential introduced by [Osawa, Akamatsu and
+  Kogure](https://doi.org/10.48550/arXiv.2011.06778): a projected
+  gradient ascent, a sequential quadratic programming method and a
+  Newton method, depending on the return to scale, as well as the
+  historical update rules of the model;
+- tools for the search of the global maximum of the potential, which has
+  in general several local maxima: multiple starting points, a local
+  search, a greedy search over grids of parameters, and diagnostics of
+  the runs and of the iterations;
+- collections of models over grids of parameters, with their data
+  frames, variability plots, co-activation of the destinations,
+  clustering and representative models;
+- stability and sensitivity analyses of the equilibria;
+- graphical representations (flow matrices, maps of the flows over a
+  background, nodal and main flows, maps of any value of the locations)
+  and summaries that use the names, positions and variables of the
+  locations.
+
+The examples below introduce the main functions. `vignette("tutorial")`
+walks through a complete analysis on real data (see also [Where to go
+next](#where-to-go-next)).
 
 ## Installation
 
@@ -71,7 +95,7 @@ To compute a spatial interaction model with `blvim`, you need at least a
 cost matrix. The package comes with distance data for a selection of
 large French cities. We use the 30 largest ones as origin locations and
 the 20 smallest ones as destination locations. The cost matrix is the
-distance between the cities (in meters).
+distance between the cities (in metres).
 
 ``` r
 ## 30 largest cities
@@ -81,6 +105,8 @@ destinations <- french_cities[
   (nrow(french_cities) - 19):nrow(french_cities),
   c("th_longitude", "th_latitude")
 ]
+colnames(origins) <- c("longitude", "latitude")
+colnames(destinations) <- c("longitude", "latitude")
 ## cost matrix
 cost_matrix <-
   french_cities_distances[
@@ -119,17 +145,15 @@ In Wilson’s production-constrained maximum entropy model, the flows are
 given by
 
 ``` math
-
 Y_{ij} = \frac{X_iZ_j^{\alpha}\exp(-\beta c_{ij})}{\sum_{k=1}^pZ_k^{\alpha}\exp(-\beta c_{ik})},
 ```
 
 where $`\alpha`$ is a return-to-scale parameter and $`\beta`$ is the
 inverse of a cost scale parameter. Note that the flow matrix is
 **production-constrained**, meaning that the total outgoing flow from
-any origin location is equals the production of that location:
+any origin location equals the production of that location:
 
 ``` math
-
 \forall i,\quad X_i=\sum_{j=1}^{p}Y_{ij}.
 ```
 
@@ -170,12 +194,14 @@ location to all destination locations. The package also provides a
 
 ``` r
 library(ggplot2)
+## the minimal theme of ggplot2 for all the figures
+theme_set(theme_minimal())
 autoplot(a_model, "full") +
   scale_fill_gradient(low = "white", high = "black") +
   coord_fixed()
 ```
 
-<img src="man/figures/README-a_flow_ggplot2-1.png" alt="A matrix representation of the flows. The color scheme is more contrasted than in the previous figure, but does not show much more strucutre. The dominating flow is Nice to Cagnes-sur-Mer, but the figure shows that there are additional important flows." width="80%" style="display: block; margin: auto;" />
+<img src="man/figures/README-a_flow_ggplot2-1.png" alt="A matrix representation of the flows. The color scheme is more contrasted than in the previous figure, but does not show much more structure. The dominating flow is Nice to Cagnes-sur-Mer, but the figure shows that there are additional important flows." width="80%" style="display: block; margin: auto;" />
 
 ``` r
 b_model <- static_blvim(cost_matrix, X, alpha = 1.1, beta = 1 / 100000, Z)
@@ -192,7 +218,7 @@ autoplot(b_model) +
   coord_fixed()
 ```
 
-<img src="man/figures/README-b_flow-1.png" alt="A matrix representation of the flows. The flows are much more concentrated than with the previous choice of parameters. Many destination locations do not receive any flow. Most of the flow goes to Vaulx-en-Vellin, Arles, Albi and Cagnes-sur-mer." width="80%" style="display: block; margin: auto;" />
+<img src="man/figures/README-b_flow-1.png" alt="A matrix representation of the flows. The flows are much more concentrated than with the previous choice of parameters. Many destination locations do not receive any flow. Most of the flow goes to Vaulx-en-Velin, Arles, Albi and Cagnes-sur-Mer." width="80%" style="display: block; margin: auto;" />
 
 As the two figures above exemplify, different values of the parameters
 $`\alpha`$ and $`\beta`$ result in more or less concentrated flows.
@@ -207,12 +233,19 @@ incoming flows.
 Ideally, we aim for the following condition to hold in the limit:
 
 ``` math
-
 Z_j =\sum_{i=1}^{n}Y_{ij}, 
 ```
 
-where the flows are given by the equations above. The model is estimated
-using the `blvim()` function as follows.
+where the flows are given by the equations above (more generally, the
+incoming flow is $`\kappa_j Z_j`$, with conversion factors $`\kappa_j`$
+equal to 1 by default, see `sim_conversion()`). The model is estimated
+using the `blvim()` function as follows. By default, `blvim()` computes
+the equilibrium by maximising a potential function, with a projected
+gradient ascent for $`\alpha>1`$, a sequential quadratic programming
+method for $`\alpha=1`$ and a Newton method for $`\alpha<1`$ (see
+`vignette("potential")`). The historical update rules of the BLV model
+are also available (`algorithm = "linear"` and
+`algorithm = "quadratic"`).
 
 ``` r
 a_blv_model <- blvim(cost_matrix, X, alpha = 1.1, beta = 1 / 500000, Z)
@@ -221,10 +254,13 @@ a_blv_model
 #> • Model: Wilson's production constrained
 #> • Parameters: return to scale (alpha) = 1.1 and inverse cost scale (beta) =
 #> 2e-06
-#> ℹ The BLV model converged after 4800 iterations.
+#> ℹ The BLV model converged after 444 iterations.
+#> ℹ For alpha > 1, the potential can have several local maxima: the model is the
+#> one reached from its starting point. Several starting points or
+#> `search = "local"` can find better ones (see `blvim()`).
 ```
 
-Notice that we start with some initial values of the attractiveness, but
+Note that we start with some initial values of the attractiveness, but
 the final values are different. These final values can be obtained using
 the `attractiveness()` function (and visualised here using a bar plot).
 
@@ -234,27 +270,49 @@ a_final_Z <- attractiveness(a_blv_model)
 barplot(a_final_Z)
 ```
 
-<img src="man/figures/README-a_blv_Z-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Only one bar is visible: Vaulx-en-Vellin dominates the destination locations." width="80%" style="display: block; margin: auto;" />
-In this particular example, one destination location acts as a global
-attractor of all the flows. This pattern is also visible in the final
-flow matrix.
+<img src="man/figures/README-a_blv_Z-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Only two bars are visible: Vaulx-en-Velin (about 21) and Massy (about 9)." width="80%" style="display: block; margin: auto;" />
+In this particular example, two destination locations, Vaulx-en-Velin
+and Massy, attract all the flows. This pattern is also visible in the
+final flow matrix.
 
 ``` r
 autoplot(a_blv_model) +
   scale_fill_gradient(low = "white", high = "black")
 ```
 
-<img src="man/figures/README-a_blv_flow-1.png" alt="A matrix representation of the flows. The matrix has only one black column, showing that all the flow goes to Vaulx-en-Vellin." width="80%" style="display: block; margin: auto;" />
+<img src="man/figures/README-a_blv_flow-1.png" alt="A matrix representation of the flows. The matrix has only two non-empty columns, a dark one for Vaulx-en-Velin and a lighter one for Massy: all the flow goes to these two destinations." width="80%" style="display: block; margin: auto;" />
 
 The `autoplot()` function can also be used to show the destination flows
-or the attractivenesses values:
+or the attractiveness values:
 
 ``` r
-autoplot(a_blv_model, "attractiveness", with_names = TRUE) +
-  coord_flip()
+autoplot(a_blv_model, "attractiveness", with_names = TRUE)
 ```
 
-<img src="man/figures/README-a_blv_Z_ggplot2-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Only one bar is visible: Vaulx-en-Vellin dominates the destination locations." width="100%" />
+<img src="man/figures/README-a_blv_Z_ggplot2-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Only two bars are visible: Vaulx-en-Velin (about 21) and Massy (about 9)." width="100%" />
+
+For $`\alpha>1`$, the equilibria are local maxima of the potential,
+which has in general several of them, and the equilibrium reached by
+`blvim()` depends on its starting point, as the printed model says.
+Several starting points (see `blvim_initialise()`) or a local search
+(`search = "local"`), which removes, adds and moves active destinations
+as long as the potential increases, can find a better one. Here, the
+local search finds an equilibrium with a larger potential, in which
+Vaulx-en-Velin alone attracts all the flows.
+
+``` r
+## the local search can draw some of its moves at random
+set.seed(0)
+a_local_model <- blvim(cost_matrix, X,
+  alpha = 1.1, beta = 1 / 500000, Z,
+  search = "local"
+)
+c(sim_potential(a_blv_model), sim_potential(a_local_model))
+#> [1] 48.52222 48.86706
+attractiveness(a_local_model)[sim_active(a_local_model)]
+#> Vaulx-en-Velin 
+#>             30
+```
 
 Naturally, the results are strongly influenced by the parameters, as
 shown in this second example.
@@ -266,41 +324,89 @@ b_blv_model
 #> • Model: Wilson's production constrained
 #> • Parameters: return to scale (alpha) = 1.1 and inverse cost scale (beta) =
 #> 2e-05
-#> ℹ The BLV model converged after 5700 iterations.
+#> ℹ The BLV model converged after 62 iterations.
+#> ℹ For alpha > 1, the potential can have several local maxima: the model is the
+#> one reached from its starting point. Several starting points or
+#> `search = "local"` can find better ones (see `blvim()`).
 ```
 
 ``` r
-autoplot(b_blv_model, "attractiveness", with_names = TRUE) +
-  coord_flip()
+autoplot(b_blv_model, "attractiveness", with_names = TRUE)
 ```
 
-<img src="man/figures/README-b_blv_Z-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Nine out of the twenty destination locations remain attractive. Vaulx-en-Vellin is still the most attractive location, but Cholet and Arles are quite attractive also. They are closely followed by Saint-Ouen-sur-Seine and Saint-Quentin. Then the graph shows a set of four remaining attractive destinations but with small values (between 0.5 and 1.5, compared to 4 or more for the other locations). The cities are Albi, Cagnes-sur-Mer, Vannes and Bayonne." width="100%" />
+<img src="man/figures/README-b_blv_Z-1.png" alt="A bar plot representation of the attractivenesses of the destination locations. Nine out of the twenty destination locations remain attractive. Vaulx-en-Velin is still the most attractive location (about 7.5), followed by Cholet (about 5.5), Arles, Saint-Ouen-sur-Seine and Saint-Quentin (between 3.7 and 4.7). Then the graph shows four remaining attractive destinations with small values: Vannes, Cagnes-sur-Mer and Albi (between 1.1 and 1.4), and Bayonne (about 0.6)." width="100%" />
 
 ``` r
 autoplot(b_blv_model, with_names = TRUE) +
-  scale_fill_gradient(low = "white", high = "black") +
-  theme(axis.text.x = element_text(angle = 90))
+  scale_fill_gradient(low = "white", high = "black")
 ```
 
-<img src="man/figures/README-b_blv_flow-1.png" alt="A matrix representation of the flows. The figure shows essentially the same things as the previous bar plot. In most of the cases, the flow outgoing from a origin location goes to a unique destination location. The main exception is the pair Saint-Ouen-sur-Seine and Saint-Quentin who share incoming flows." width="80%" style="display: block; margin: auto;" />
+<img src="man/figures/README-b_blv_flow-1.png" alt="A matrix representation of the flows. The figure shows essentially the same things as the previous bar plot. In most of the cases, the flow outgoing from an origin location goes to a unique destination location. The main exceptions are the northern and eastern cities, whose flows are shared between Saint-Ouen-sur-Seine and Saint-Quentin (and Vaulx-en-Velin for Strasbourg), and Bordeaux, whose flow is shared between Cholet, Bayonne and Albi." width="80%" style="display: block; margin: auto;" />
 
-`bvlim` offers a collection of graphical representations that can
-leverage the data associated to the origin and destination locations.
+`blvim` offers a collection of graphical representations that can
+leverage the data associated with the origin and destination locations.
 For instance, we can display the full flows using geographical
-coordinates of the cities.
+coordinates of the cities, over the country borders of [Natural
+Earth](https://www.naturalearthdata.com/) given by the rnaturalearth and
+rnaturalearthdata packages (when they are installed), drawn below the
+flows without changing the limits of the map, which the limits of
+`coord_sf()` extend to the whole of mainland France (without Corsica,
+where the data have no city).
 
 ``` r
 origin_positions(b_blv_model) <- as.matrix(origins)
 destination_positions(b_blv_model) <- as.matrix(destinations)
+has_borders <- requireNamespace("rnaturalearth", quietly = TRUE) &&
+  requireNamespace("rnaturalearthdata", quietly = TRUE)
+country_borders <- if (has_borders) {
+  geom_sf(
+    data = rnaturalearth::ne_countries(
+      scale = "medium", continent = "Europe", returnclass = "sf"
+    ),
+    fill = "grey95", colour = "grey70", linewidth = 0.2,
+    inherit.aes = FALSE
+  )
+}
+## the limits of the maps (in degrees): mainland France, with the margins
+## added by coord_sf(), leaving out Corsica, where the data have no city
+france <- list(longitude = c(-5.2, 7.8), latitude = c(42.3, 51.1))
 autoplot(b_blv_model,
   with_positions = TRUE,
   show_destination = TRUE,
   show_production = TRUE,
-  cut_off = 0
+  cut_off = 0,
+  location_colours = c(origin = "blueviolet", destination = "darkorange"),
+  background = country_borders
 ) +
-  scale_linewidth(range = c(0, 1.5)) +
-  coord_sf(crs = "epsg:4326") +
-  scale_color_discrete(type = c("darkorange", "blueviolet"))
+  coord_sf(crs = "epsg:4326", xlim = france$longitude, ylim = france$latitude)
 ```
 
-<img src="man/figures/README-b_blv_france-1.png" alt="A geographical representation of the flows with dots showing the locations and arrows between them representation the flows. The figure tells the same story of the previous ones. It shows in particular star patterns with a central destination location that receives flows for all the surrounding origin locations. The figure confirms that flows are organised in a geographical way as most of the flow goes from one origin to its closests destination. However, the figure shows also destination locations that do not receive any flow, emphasizing the concentration effects associated to the return to scale parameter." width="100%" />
+<img src="man/figures/README-b_blv_france-1.png" alt="A geographical representation of the flows with dots showing the locations and arrows between them representing the flows, over the country borders drawn in light grey. The figure tells the same story as the previous ones. It shows in particular star patterns with a central destination location that receives flows from all the surrounding origin locations. The figure confirms that flows are organised in a geographical way as most of the flow goes from one origin to its closest destination. However, the figure also shows destination locations that do not receive any flow, emphasising the concentration effects associated with the return to scale parameter." width="100%" />
+
+## Where to go next
+
+- `vignette("tutorial")` walks through a complete analysis of the retail
+  centres of Île-de-France, from the preparation of the data to the
+  interpretation of the equilibria.
+- `vignette("graphics")` presents the graphical representations of a
+  model (flow matrices, maps of the flows, destinations, nodal and main
+  flows), of the diagnostics of the algorithms, of the stability
+  analysis and of the collections of models, with their options.
+- `vignette("grid")` explores the parameter space systematically, with
+  collections of models computed by `grid_blvim()`, variability plots,
+  co-activation of the destinations and clustering.
+- `vignette("theory")`, `vignette("potential")` and
+  `vignette("stability")` present the model, its potential and the
+  algorithms of `blvim()`, and the stability of the equilibria.
+- The [case study of the European
+  cities](https://fabrice-rossi.github.io/blvim/articles/european-cities.html)
+  on the package website applies the exploration tools to the road
+  distances between 21 cities.
+- The [case study of the French
+  cities](https://fabrice-rossi.github.io/blvim/articles/french-cities.html)
+  on the package website applies the exploration tools to a bipartite
+  model.
+- The [case study of the Khabur
+  Triangle](https://fabrice-rossi.github.io/blvim/articles/khabur.html)
+  on the package website explores archaeological settlement data, with
+  the greedy search and parallel computation on hundreds of sites.

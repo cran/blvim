@@ -30,15 +30,15 @@ test_that("sim_df creation obeys to its documentation", {
   models_df <- sim_df(models)
   expect_true(is_sim_df(models_df))
   ## column names
-  expect_named(models_df, c("alpha", "beta", "diversity", "iterations", "converged", "sim"), ignore.order = TRUE)
+  expect_named(models_df, c("alpha", "beta", "diversity", "mean_cost", "potential", "iterations", "converged", "sim"), ignore.order = TRUE)
   ## sim is the last one
-  expect_equal(names(models_df)[6], "sim")
+  expect_equal(names(models_df)[8], "sim")
   ## models (low level, maybe implemented in a more abstract way)
   expect_equal(as.list(models_df$sim), as.list(models))
   models_df <- sim_df(models, sim_column = "my_sims")
   expect_true(is_sim_df(models_df))
-  expect_named(models_df, c("alpha", "beta", "diversity", "iterations", "converged", "my_sims"), ignore.order = TRUE)
-  expect_equal(names(models_df)[6], "my_sims")
+  expect_named(models_df, c("alpha", "beta", "diversity", "mean_cost", "potential", "iterations", "converged", "my_sims"), ignore.order = TRUE)
+  expect_equal(names(models_df)[8], "my_sims")
   expect_equal(as.list(models_df$my_sims), as.list(models))
   ## parameters
   params <- expand.grid(alpha = alphas, beta = betas)
@@ -115,22 +115,36 @@ test_that("sim_df modifications keep the data frame consistent", {
   models_df_1_to_2[["sim"]] <- models_2
   expect_equal(models_df_2, models_df_1_to_2)
   models_df_1_to_2 <- models_df
-  models_df_1_to_2[, 6] <- models_2
+  models_df_1_to_2[, 8] <- models_2
   expect_equal(models_df_2, models_df_1_to_2)
   models_df_1_to_2 <- models_df
   models_df_1_to_2[, "sim"] <- models_2
   expect_equal(models_df_2, models_df_1_to_2)
+  ## partial replacements
+  models_df_1_to_2 <- models_df
+  expect_no_condition(models_df_1_to_2[1:2, "sim"] <- models_2[3:4])
+  expect_equal(models_df_1_to_2, sim_df(c(models_2[3:4], models[-(1:2)])))
+  models_df_1_to_2 <- models_df
+  models_df_1_to_2[1:2, ] <- models_df_2[3:4, ]
+  expect_equal(models_df_1_to_2, sim_df(c(models_2[3:4], models[-(1:2)])))
+  models_df_1_to_2 <- models_df
+  models_df_1_to_2[[8]][[1]] <- models_2[[3]]
+  expect_equal(models_df_1_to_2, sim_df(c(models_2[3], models[-1])))
   ## core column modification are forbidden
   expect_no_condition(models_df$alpha <- models_df$alpha)
   expect_error(models_df$alpha <- models_df_2$alpha)
   for (col in c(
-    "alpha", "beta", "diversity", "iterations",
+    "alpha", "beta", "diversity", "mean_cost", "potential", "iterations",
     "converged"
   )) {
     ## ok
     expect_no_condition(models_df[[col]] <- models_df[[col]])
     ## ko
-    new_val <- sample(models_df[[col]][-1], nrow(models_df), replace = TRUE)
+    if (is.logical(models_df[[col]])) {
+      new_val <- !models_df[[col]]
+    } else {
+      new_val <- sample(models_df[[col]][-1], nrow(models_df), replace = TRUE)
+    }
     expect_false(identical(new_val, models_df[[col]]))
     expect_error(models_df[[col]] <- new_val)
   }

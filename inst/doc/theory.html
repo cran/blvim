@@ -12,7 +12,7 @@
 
 
 
-<title>Theoretical Background</title>
+<title>The Harris and Wilson Model</title>
 
 <script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
 // be compatible with the behavior of Pandoc < 2.8).
@@ -39,108 +39,6 @@ ul.task-list{list-style: none;}
 
 
 
-<style type="text/css">
-code {
-white-space: pre;
-}
-.sourceCode {
-overflow: visible;
-}
-</style>
-<style type="text/css" data-origin="pandoc">
-html { -webkit-text-size-adjust: 100%; }
-pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-pre > code.sourceCode > span:empty { height: 1.2em; }
-.sourceCode { overflow: visible; }
-code.sourceCode > span { color: inherit; text-decoration: inherit; }
-div.sourceCode { margin: 1em 0; }
-pre.sourceCode { margin: 0; }
-@media screen {
-div.sourceCode { overflow: auto; }
-}
-@media print {
-pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-}
-pre.numberSource code
-{ counter-reset: source-line 0; }
-pre.numberSource code > span
-{ position: relative; left: -4em; counter-increment: source-line; }
-pre.numberSource code > span > a:first-child::before
-{ content: counter(source-line);
-position: relative; left: -1em; text-align: right; vertical-align: baseline;
-border: none; display: inline-block;
--webkit-touch-callout: none; -webkit-user-select: none;
--khtml-user-select: none; -moz-user-select: none;
--ms-user-select: none; user-select: none;
-padding: 0 4px; width: 4em;
-color: #aaaaaa;
-}
-pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
-div.sourceCode
-{ }
-@media screen {
-pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
-}
-code span.al { color: #ff0000; font-weight: bold; } 
-code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
-code span.at { color: #7d9029; } 
-code span.bn { color: #40a070; } 
-code span.bu { color: #008000; } 
-code span.cf { color: #007020; font-weight: bold; } 
-code span.ch { color: #4070a0; } 
-code span.cn { color: #880000; } 
-code span.co { color: #60a0b0; font-style: italic; } 
-code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
-code span.do { color: #ba2121; font-style: italic; } 
-code span.dt { color: #902000; } 
-code span.dv { color: #40a070; } 
-code span.er { color: #ff0000; font-weight: bold; } 
-code span.ex { } 
-code span.fl { color: #40a070; } 
-code span.fu { color: #06287e; } 
-code span.im { color: #008000; font-weight: bold; } 
-code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
-code span.kw { color: #007020; font-weight: bold; } 
-code span.op { color: #666666; } 
-code span.ot { color: #007020; } 
-code span.pp { color: #bc7a00; } 
-code span.sc { color: #4070a0; } 
-code span.ss { color: #bb6688; } 
-code span.st { color: #4070a0; } 
-code span.va { color: #19177c; } 
-code span.vs { color: #4070a0; } 
-code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
-</style>
-<script>
-// apply pandoc div.sourceCode style to pre.sourceCode instead
-(function() {
-  var sheets = document.styleSheets;
-  for (var i = 0; i < sheets.length; i++) {
-    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
-    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
-    var j = 0;
-    while (j < rules.length) {
-      var rule = rules[j];
-      // check if there is a div.sourceCode rule
-      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
-        j++;
-        continue;
-      }
-      var style = rule.style.cssText;
-      // check if color or background-color is set
-      if (rule.style.color === '' && rule.style.backgroundColor === '') {
-        j++;
-        continue;
-      }
-      // replace div.sourceCode by a pre.sourceCode rule
-      sheets[i].deleteRule(j);
-      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
-    }
-  }
-})();
-</script>
 
 
 
@@ -337,11 +235,10 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 
 
-<h1 class="title toc-ignore">Theoretical Background</h1>
+<h1 class="title toc-ignore">The Harris and Wilson Model</h1>
 
 
 
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(blvim)</span></code></pre></div>
 <div id="static-models" class="section level2">
 <h2>Static Models</h2>
 <div id="spatial-interaction-models" class="section level3">
@@ -386,7 +283,7 @@ interpreted as production values. Then the model is
 <em>production-constrained</em> if <span class="math inline">\(\sum_{j=1}^pY_{ij}=X_i\)</span> for all <span class="math inline">\(i\)</span>;</li>
 <li>On capacity: the <span class="math inline">\((Z_j)\)</span> are
 interpreted as destination capacities. Then the model is
-<em>capacity-constrained</em> if <span class="math inline">\(\sum_{i=1}^pY_{ij}=Z_j\)</span> for all <span class="math inline">\(j\)</span>;</li>
+<em>capacity-constrained</em> if <span class="math inline">\(\sum_{i=1}^nY_{ij}=Z_j\)</span> for all <span class="math inline">\(j\)</span>;</li>
 <li>On both: the <em>doubly-constrained</em> models are both production-
 and capacity-constrained. One of the most common models used in practice
 is the doubly-constrained gravity model.</li>
@@ -409,9 +306,10 @@ above <span class="math inline">\(1\)</span>, its actual attractiveness
 can increase in a super-linear way (<span class="math inline">\(\alpha&gt;1\)</span>) or in a sub-linear way
 (<span class="math inline">\(\alpha&lt;1\)</span>);</li>
 <li><span class="math inline">\(\beta\)</span> acts as the <em>inverse
-of the scale of the costs</em> <span class="math inline">\(c_{ij}\)</span>. If those costs are distances, for
-instance, <span class="math inline">\(\frac{1}{\beta}\)</span> can be
-seen as a cut-off distance.</li>
+of the scale of the costs</em> <span class="math inline">\(c_{ij}\)</span>: <span class="math inline">\(\frac{1}{\beta}\)</span> is the <em>cost
+scale</em>, the increase of the cost that divides the term <span class="math inline">\(\exp(-\beta c_{ij})\)</span> by <span class="math inline">\(e\)</span>. If those costs are distances, for
+instance, <span class="math inline">\(\frac{1}{\beta}\)</span> is a
+distance scale (sometimes called a cut-off distance).</li>
 </ul>
 <p>As with other spatial interaction models, maximum entropy models are
 constrained. In <code>blvim</code>, we focus on production-constrained
@@ -431,10 +329,10 @@ c_{ij})}{\sum_{k=1}^pZ_k^{\alpha}\exp(-\beta c_{ik})},
 <div id="dynamic-models" class="section level2">
 <h2>Dynamic Models</h2>
 <p>The models described above are <em>static</em>: they correspond to a
-frozen view of the exchanges with no retroaction of the flow received at
+frozen view of the exchanges with no feedback of the flow received at
 one destination location on its attractiveness, for instance.</p>
 <p>In the 1960s and 1970s, Harris and Wilson developed dynamic models
-that assume a form of etroaction, initially in terms of an equilibrium
+that assume a form of feedback, initially in terms of an equilibrium
 state.</p>
 <div id="harris-and-wilson-equilibrium-values" class="section level3">
 <h3>Harris and Wilson Equilibrium Values</h3>
@@ -443,25 +341,29 @@ flows as revenues, then the capacity/attractiveness of a destination
 location should be adapted to those revenues (for production-constrained
 models). Essentially, this could be written as:</p>
 <p><span class="math display">\[
-\forall j,\ Z_j=\kappa D_j,
+\forall j,\ \kappa_j Z_j= D_j,
 \]</span></p>
-<p>where <span class="math inline">\(\kappa\)</span> is a conversion
-factor between capacity and revenues, and where <span class="math inline">\(D_j\)</span> is the total flow incoming in <span class="math inline">\(Z_j\)</span>, i.e.:</p>
+<p>where the <span class="math inline">\(\kappa_j\)</span> are
+destination-specific conversion factors between attractivenesses and
+incoming flows, and where <span class="math inline">\(D_j\)</span> is
+the total flow received by destination <span class="math inline">\(j\)</span>, i.e.:</p>
 <p><span class="math display">\[
 \forall j,\  D_j=\sum_{i=1}^nY_{ij}.
 \]</span></p>
 <p>Applied to the maximum entropy production-constrained model, this
-leads to a spatial interaction model defined implicitly as follows. We
-assume given the production constraints <span class="math inline">\((X_i)_{1\leq i\leq n}\)</span> and the cost matrix
+leads to a spatial interaction model defined implicitly as follows.
+Given the production constraints <span class="math inline">\((X_i)_{1\leq i\leq n}\)</span> and the cost matrix
 <span class="math inline">\((c_{ij})_{1\leq i\leq n, 1\leq j\leq
-p}\)</span>, then the attractiveness <span class="math inline">\((Z_j)_{1\leq j\leq p}\)</span> is a solution of
-the following collection of fixed-point equations:</p>
+p}\)</span>, the attractiveness <span class="math inline">\((Z_j)_{1\leq
+j\leq p}\)</span> is a solution of the following collection of
+fixed-point equations:</p>
 <p><span class="math display">\[
-\forall
-j,\  Z_j=\kappa\sum_{i=1}^n\left(\frac{X_iZ_j^{\alpha}\exp(-\beta
+\forall j,\  \kappa_j
+Z_j=\sum_{i=1}^n\left(\frac{X_iZ_j^{\alpha}\exp(-\beta
 c_{ij})}{\sum_{k=1}^pZ_k^{\alpha}\exp(-\beta c_{ik})}\right),
 \]</span></p>
-<p>where <span class="math inline">\(\alpha\)</span>, <span class="math inline">\(\beta\)</span>, and <span class="math inline">\(\kappa\)</span> are fixed parameters.</p>
+<p>where <span class="math inline">\(\alpha\)</span>, <span class="math inline">\(\beta\)</span>, and <span class="math inline">\((\kappa_j)_{1\leq j\leq p}\)</span> are fixed
+parameters.</p>
 <p>From the <span class="math inline">\((Z_j)_{1\leq j\leq p}\)</span>,
 the flows are computed using the standard production-constrained maximum
 entropy model.</p>
@@ -475,7 +377,7 @@ Wilson (1978). We start with some initial values of the <span class="math inline
 iterate:</p>
 <p><span class="math display">\[
 \forall j,\ Z_j^{t+1} :=
-\kappa\sum_{i=1}^n\left(\frac{X_i{(Z^{t}_j)}^{\alpha}\exp(-\beta
+\frac{1}{\kappa_j}\sum_{i=1}^n\left(\frac{X_i{(Z^{t}_j)}^{\alpha}\exp(-\beta
 c_{ij})}{\sum_{k=1}^p{(Z^{t}_k)}^{\alpha}\exp(-\beta c_{ik})}\right),
 \]</span></p>
 <p>until convergence.</p>
@@ -485,23 +387,49 @@ flow. The update is not instantaneous, and thus an update parameter is
 introduced, <span class="math inline">\(\epsilon\)</span>. Then we start
 again with some initial values of the <span class="math inline">\(Z\)</span>s and then iterate:</p>
 <p><span class="math display">\[
-\begin{align*}
+\begin{aligned}
 \forall j,\ D_j^{t} &amp;:=
 \sum_{i=1}^n\left(\frac{X_i{(Z^{t}_j)}^{\alpha}\exp(-\beta
 c_{ij})}{\sum_{k=1}^p{(Z^{t}_k)}^{\alpha}\exp(-\beta c_{ik})}\right),\\
-\forall j,\ Z_j^{t+1} &amp;:= Z_j^t +\epsilon(\kappa D^{t}_j-Z^{t}_j).
-\end{align*}
+\forall j,\ Z_j^{t+1} &amp;:= Z_j^t +\epsilon\left(\frac{1}{\kappa_j}
+D^{t}_j-Z^{t}_j\right).
+\end{aligned}
 \]</span></p>
 <p>Using <span class="math inline">\(\epsilon&lt;1\)</span>, typically a
 small value of <span class="math inline">\(0.01\)</span>, gives a full
 trajectory for the <span class="math inline">\(Z\)</span>s with the
-added value of preventing oscillation behaviour.</p>
+added value of preventing oscillatory behaviour.</p>
 <p>A variant of the dynamic model has been proposed by Wilson in 2008,
 replacing the second update by a quadratic version:</p>
 <p><span class="math display">\[
-\forall j,\ Z_j^{t+1} := Z_j^t +\epsilon(\kappa D^{t}_j-Z^{t}_j)Z^{t}_j.
+\forall j,\ Z_j^{t+1} := Z_j^t +\epsilon\left(\frac{1}{\kappa_j}
+D^{t}_j-Z^{t}_j\right)Z^{t}_j.
 \]</span></p>
-<p>Both solutions are implemented in <code>blvim()</code>.</p>
+<p>Both update rules are implemented in <code>blvim()</code>
+(<code>algorithm = &quot;linear&quot;</code> and
+<code>algorithm = &quot;quadratic&quot;</code>). They are kept for historical
+reasons: they converge slowly, in particular when some destinations
+vanish or when <span class="math inline">\(\alpha\)</span> is close to
+one, and <code>blvim()</code> uses by default faster algorithms (see
+below).</p>
+</div>
+<div id="equilibria-as-maxima-of-a-potential" class="section level3">
+<h3>Equilibria as Maxima of a Potential</h3>
+<p>Osawa, Akamatsu and Kogure (2025) have shown that the Harris and
+Wilson model is a potential game: its equilibria are the critical points
+of a potential function, computed by <code>sim_potential()</code>, on
+the set of attractivenesses that satisfy <span class="math inline">\(\sum_j \kappa_j Z_j = \sum_i X_i\)</span>. This
+gives a criterion to compare equilibria, the most likely ones being
+those with the largest potential, and another way to compute them: the
+default <code>algorithm = &quot;automatic&quot;</code> of <code>blvim()</code>
+maximises the potential directly, with a projected gradient ascent for
+<span class="math inline">\(\alpha\geq1\)</span> (also available with
+another geometry as <code>algorithm = &quot;gradient_z&quot;</code>) and a Newton
+method for <span class="math inline">\(\alpha&lt;1\)</span>, where the
+potential is strictly concave and its maximum unique. The potential also
+provides a convergence criterion shared by all the algorithms of
+<code>blvim()</code>. These aspects are described in
+<code>vignette(&quot;potential&quot;)</code>.</p>
 </div>
 <div id="diversity" class="section level3">
 <h3>Diversity</h3>
@@ -528,13 +456,15 @@ the diversity of <span class="math inline">\(\mathcal{P}\)</span> is the
 number <span class="math inline">\(m\)</span> such that the diversity
 index of <span class="math inline">\(\mathcal{P}\)</span> is equal to
 the diversity index of the uniform distribution on <span class="math inline">\(\{1, \ldots, m\}\)</span>. It can be shown that
-for the Shannon entropy, the diversity of <span class="math inline">\(\mathcal{P}\)</span> is <span class="math inline">\(\exp(H(\mathcal{P}))\)</span>. This holds also for
+for the Shannon entropy, the diversity of <span class="math inline">\(\mathcal{P}\)</span> is <span class="math inline">\(\exp(H(\mathcal{P}))\)</span>. This also holds for
 all the Rényi entropies.</p>
-<p>Notice that in <code>diversity()</code> the diversities are computed
-according to the incoming flows, i.e., not using the <span class="math inline">\((Z_j)_{1\leq j\leq p}\)</span> but rather the
+<p>Note that by default <code>diversity()</code> computes the
+diversities according to the incoming flows, i.e., not using the <span class="math inline">\((Z_j)_{1\leq j\leq p}\)</span> but rather the
 <span class="math inline">\(D_j\)</span> defined above by <span class="math display">\[
 \forall j,\  D_j=\sum_{i=1}^nY_{ij}.
-\]</span></p>
+\]</span> The attractivenesses can be used instead with
+<code>activity = &quot;attractiveness&quot;</code>. Both give the same result at
+equilibrium.</p>
 </div>
 </div>
 <div id="self-exchange-configurations" class="section level2">
@@ -557,8 +487,7 @@ j\leq p}\)</span>). More precisely, they define the importance of
 location <span class="math inline">\(j\)</span> as <span class="math inline">\(D_j\)</span> and introduce the notion of
 <em>domination</em>: a location <span class="math inline">\(k\)</span>
 is <em>dominated</em> if its importance is smaller than the importance
-of the location to which it is sending its largest flow. In
-equation:</p>
+of the location to which it sends its largest flow. Formally:</p>
 <p><span class="math display">\[
 D_k &lt; D_{\arg\max_{j} Y_{kj}}.
 \]</span></p>
@@ -571,11 +500,12 @@ definition if:</p>
 D_k &lt; \max_{j}Y_{kj}.
 \]</span></p>
 <p>It is easy to see that a terminal in the Nystuen and Dacey definition
-is also a terminal for Rihll and Wilson, but the reverse is false. The
-functions <code>terminals()</code> and <code>is_terminal()</code>
-compute the terminals according to either definition. In addition, the
-number of terminals can be seen as a diversity measure and is thus
-included in the definitions supported by <code>diversity()</code>.</p>
+is also a terminal for Rihll and Wilson, but the converse does not hold
+in general. The functions <code>terminals()</code> and
+<code>is_terminal()</code> compute the terminals according to either
+definition. In addition, the number of terminals can be seen as a
+diversity measure and is thus included in the definitions supported by
+<code>diversity()</code>.</p>
 </div>
 <div id="domination-graphs" class="section level3">
 <h3>Domination Graphs</h3>
@@ -583,10 +513,12 @@ included in the definitions supported by <code>diversity()</code>.</p>
 Nystuen and Dacey propose to analyse the so-called <em>nodal
 structure</em> of the flows. It consists of the <em>nodal flows</em>,
 i.e. the links between each non-terminal location and the location to
-which it is sending its largest flow. This defines a graph on the
-locations which is very sparse (it has <span class="math inline">\(p-t\)</span> edges, where <span class="math inline">\(p\)</span> is the number of locations and <span class="math inline">\(t\)</span> the number of terminals). The function
-<code>nd_graph()</code> computes this graph according to both terminal
-definitions.</p>
+which it sends its largest flow. This defines a graph on the locations
+which is very sparse (it has <span class="math inline">\(p-t\)</span>
+edges, where <span class="math inline">\(p\)</span> is the number of
+locations and <span class="math inline">\(t\)</span> the number of
+terminals). The function <code>nd_graph()</code> computes this graph
+according to both terminal definitions.</p>
 </div>
 </div>
 <div id="references" class="section level2">
@@ -597,18 +529,21 @@ trade”, Penn-Jersey Transportation Study, Philadelphia, Pennsylvania
 <p>Harris, B., &amp; Wilson, A. G. (1978). “Equilibrium Values and
 Dynamics of Attractiveness Terms in Production-Constrained
 Spatial-Interaction Models”, Environment and Planning A: Economy and
-Space, 10(4), 371-388. <a href="https://dx.doi.org/10.1068/a100371" class="uri">https://dx.doi.org/10.1068/a100371</a></p>
-<p>Jost, L. (2006), “Entropy and diversity”, Oikos, 113: 363-375. <a href="https://dx.doi.org/10.1111/j.2006.0030-1299.14714.x" class="uri">https://dx.doi.org/10.1111/j.2006.0030-1299.14714.x</a></p>
+Space, 10(4), 371-388. <a href="https://doi.org/10.1068/a100371" class="uri">https://doi.org/10.1068/a100371</a></p>
+<p>Jost, L. (2006), “Entropy and diversity”, Oikos, 113: 363-375. <a href="https://doi.org/10.1111/j.2006.0030-1299.14714.x" class="uri">https://doi.org/10.1111/j.2006.0030-1299.14714.x</a></p>
 <p>Nystuen, J.D. and Dacey, M.F. (1961), “A graph theory interpretation
 of nodal regions”, Papers and Proceedings of the Regional Science
-Association 7: 29–42. <a href="https://dx.doi.org/10.1007/bf01969070" class="uri">https://dx.doi.org/10.1007/bf01969070</a></p>
+Association 7: 29–42. <a href="https://doi.org/10.1007/bf01969070" class="uri">https://doi.org/10.1007/bf01969070</a></p>
 <p>Rihll, T., and Wilson, A. (1991), “Modelling settlement structures in
 ancient Greece: new approaches to the polis”, In City and Country in the
 Ancient World, Vol. 3, Edited by J. Rich and A. Wallace-Hadrill, 58–95.
 London: Routledge.</p>
 <p>Wilson, A. (2008), “Boltzmann, Lotka and Volterra and spatial
 structural evolution: an integrated methodology for some dynamical
-systems”, J. R. Soc. Interface.5865–871 <a href="https://dx.doi.org/10.1098/rsif.2007.1288" class="uri">https://dx.doi.org/10.1098/rsif.2007.1288</a></p>
+systems”, Journal of the Royal Society Interface, 5, 865–871. <a href="https://doi.org/10.1098/rsif.2007.1288" class="uri">https://doi.org/10.1098/rsif.2007.1288</a></p>
+<p>Osawa, M., Akamatsu, T., &amp; Kogure, Y. (2025). “Most likely retail
+agglomeration patterns: Potential maximization and stochastic stability
+of spatial equilibria”. <a href="https://arxiv.org/abs/2011.06778v2" class="uri">https://arxiv.org/abs/2011.06778v2</a></p>
 </div>
 
 

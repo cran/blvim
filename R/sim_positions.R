@@ -1,49 +1,44 @@
-check_positions <- function(value, location_number,
+#' Validate location positions
+#'
+#' Checks that location positions are `NULL` or a numeric matrix with one row
+#' per location and 2 or 3 columns.
+#'
+#' @param value the location positions, `NULL` or a numeric matrix
+#' @param location_number the number of locations
+#' @param arg the name of the argument, for the error messages
+#' @param call caller environment for proper error reporting
+#' @returns `value` (`NULL` for `NULL`), aborts when it is not valid
+#' @noRd
+check_positions <- function(value, location_number, arg = "value",
                             call = rlang::caller_env()) {
-  if (!is.null(value)) {
-    if (!is.matrix(value)) {
-      cli::cli_abort("{.arg value} must be a matrix", call = call)
-    }
-    if (nrow(value) != location_number) {
-      cli::cli_abort("{.arg value} must have {.val {location_number}} rows",
-        call = call
-      )
-    }
-    if (ncol(value) < 2 || ncol(value) > 3) {
-      cli::cli_abort("{.arg value} must have 2 or 3 columns", call = call)
-    }
+  if (is.null(value)) {
+    return(NULL)
   }
-}
-
-check_location_positions <- function(sim, value, call = rlang::caller_env()) {
-  if (!is.null(value)) {
-    if (!is.list(value)) {
-      cli::cli_abort("{.arg value} must be a {.cls list}",
-        call = call
-      )
-    }
-    if (!identical(names(value), c("origin", "destination"))) {
-      cli::cli_abort("{.arg value} must have exactly two elements:
-{.field origin} and {.field destination}",
-        call = call
-      )
-    }
-    check_positions(value$origin, nrow(sim$Y), call = call)
-    check_positions(value$destination, ncol(sim$Y), call = call)
+  if (!is.matrix(value) || !is.numeric(value)) {
+    cli::cli_abort(
+      c("{.arg {arg}} must be a numeric matrix",
+        "x" = "{.arg {arg}} is {.obj_type_friendly {value}}"
+      ),
+      call = call
+    )
   }
-  if (!sim_is_bipartite(sim)) {
-    if (!identical(value$origin, value$destination)) {
-      cli::cli_abort("{.arg sim} is not bipartite but origin and destination
-location positions differ.",
-        call = call
-      )
-    }
+  if (nrow(value) != location_number) {
+    cli::cli_abort(
+      c("{.arg {arg}} must have {.val {location_number}} rows",
+        "x" = "{.arg {arg}} has {.val {nrow(value)}} row{?s}"
+      ),
+      call = call
+    )
   }
+  if (ncol(value) < 2 || ncol(value) > 3) {
+    cli::cli_abort("{.arg {arg}} must have 2 or 3 columns", call = call)
+  }
+  value
 }
 
 #' Positions of origin and destination locations in a spatial interaction model
 #'
-#' These functions provide low level access to origin and destination local
+#' These functions provide low-level access to origin and destination location
 #' positions. It is recommended to use [origin_positions()] and
 #' [destination_positions()] instead of `location_positions` and
 #' `location_positions<-`.
@@ -51,27 +46,32 @@ location positions differ.",
 #' # Positions
 #'
 #' Location positions are given by numeric matrices with 2 or 3 columns. The
-#' first two columns are assumed to be geographical coordinates while the 3rd
-#' column can be used for instance to store altitude. Coordinates are
+#' first two columns are assumed to be geographical coordinates while the third
+#' column can be used, for instance, to store altitude. Coordinates are
 #' interpreted as is in graphical representations (see [autoplot.sim()]). They
 #' are not matched to the costs as those can be derived from complex movement
-#' models and other non purely geographic considerations.
+#' models and other not purely geographical considerations.
 #'
-#' @param sim a spatial interaction model object
-#' @returns for `location_positions` `NULL` or a list with two components:
+#' @param sim a spatial interaction model object (an object of class `sim`), a
+#'   collection of spatial interaction models (an object of class `sim_list`)
+#'   or a data frame of spatial interaction models (an object of class
+#'   `sim_df`)
+#' @returns for `location_positions`, `NULL` or a list with two components:
 #'   `origin` for the origin location positions and `destination` for the
-#'   destination location positions. For `location_positions<-()` the modified
-#'   `sim` object.
+#'   destination location positions. For `location_positions<-()`, the modified
+#'   `sim` object or `sim_list` object.
 #'
 #' @export
 #' @seealso [origin_positions()], [destination_positions()]
 #' @examples
 #' positions <- as.matrix(french_cities[1:10, c("th_longitude", "th_latitude")])
+#' colnames(positions) <- c("longitude", "latitude")
 #' distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
 #' production <- rep(1, 10)
 #' attractiveness <- rep(1, 10)
 #' model <- static_blvim(distances, production, 1.5, 1 / 250, attractiveness)
-#' ## No positions
+#' ## no positions
+#' location_positions(model)
 #' location_positions(model) <- list(
 #'   origin = positions,
 #'   destination = positions
@@ -84,11 +84,14 @@ location_positions <- function(sim) {
 
 #' @export
 location_positions.sim <- function(sim) {
-  list(
-    origin = sim$origin[["positions"]],
-    destination = sim$destination[["positions"]]
-  )
+  get_location_field(sim, "positions", "both")
 }
+
+#' @export
+location_positions.sim_list <- location_positions.sim
+
+#' @export
+location_positions.sim_df <- location_positions.sim
 
 #' @rdname location_positions
 #' @param value a list with two components (see the returned value) or `NULL`
@@ -99,108 +102,136 @@ location_positions.sim <- function(sim) {
 
 #' @export
 `location_positions<-.sim` <- function(sim, value) {
-  check_location_positions(sim, value)
-  sim$origin[["positions"]] <- value$origin
-  sim$destination[["positions"]] <- value$destination
-  sim
+  set_location_field(sim, "positions", "both", value)
 }
+
+#' @export
+`location_positions<-.sim_list` <- `location_positions<-.sim`
+
+#' @export
+`location_positions<-.sim_df` <- `location_positions<-.sim`
 
 #' Positions of origin locations in a spatial interaction model
 #'
 #' Functions to get or set the positions of the origin locations in a spatial
-#' interaction model.
+#' interaction model (or in a collection of spatial interaction models, possibly
+#' in a data frame).
 #'
 #' @inheritSection location_positions Positions
 #'
-#' @param sim a spatial interaction model object
+#' @param sim a spatial interaction model object (an object of class `sim`), a
+#'   collection of spatial interaction models (an object of class `sim_list`)
+#'   or a data frame of spatial interaction models (an object of class
+#'   `sim_df`)
 #'
-#' @returns for `origin_positions` `NULL` or the coordinate matrix for the
-#'   origin locations. for `origin_positions<-` the modified `sim` object
+#' @returns for `origin_positions`, `NULL` or the coordinate matrix for the
+#'   origin locations. For `origin_positions<-`, the modified `sim`, `sim_list`
+#'   or `sim_df` object.
 #' @export
 #'
 #' @examples
 #' positions <- as.matrix(french_cities[1:10, c("th_longitude", "th_latitude")])
+#' colnames(positions) <- c("longitude", "latitude")
 #' distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
 #' production <- rep(1, 10)
 #' attractiveness <- rep(1, 10)
 #' model <- static_blvim(distances, production, 1.5, 1 / 250, attractiveness)
 #' origin_positions(model) <- positions
 #' origin_positions(model)
-#' @seealso [location_positions()], [destination_positions()]
+#' @seealso [location_positions()], [destination_positions()], [origin_names()]
 origin_positions <- function(sim) {
   UseMethod("origin_positions")
 }
 
 #' @export
 origin_positions.sim <- function(sim) {
-  sim$origin[["positions"]]
+  get_location_field(sim, "positions", "origin")
 }
+
+#' @export
+origin_positions.sim_list <- origin_positions.sim
+
+#' @export
+origin_positions.sim_df <- origin_positions.sim
 
 
 #' @export
 #' @rdname origin_positions
-#' @param value a matrix with as many rows as  the number of origin locations
-#'   and 2 or 3 columns, or `NULL`
+#' @param value a numeric matrix with as many rows as the number of origin
+#'   locations and 2 or 3 columns, or `NULL`
 `origin_positions<-` <- function(sim, value) {
   UseMethod("origin_positions<-")
 }
 
 #' @export
 `origin_positions<-.sim` <- function(sim, value) {
-  check_positions(value, nrow(sim$Y))
-  sim$origin[["positions"]] <- value
-  if (!sim_is_bipartite(sim)) {
-    sim$destination[["positions"]] <- value
-  }
-  sim
+  set_location_field(sim, "positions", "origin", value)
 }
 
-#' positions of destination locations in a spatial interaction model
+#' @export
+`origin_positions<-.sim_list` <- `origin_positions<-.sim`
+
+#' @export
+`origin_positions<-.sim_df` <- `origin_positions<-.sim`
+
+#' Positions of destination locations in a spatial interaction model
 #'
 #' Functions to get or set the positions of the destination locations in a
-#' spatial interaction model.
+#' spatial interaction model (or in a collection of spatial interaction models,
+#' possibly in a data frame).
 #'
 #' @inheritSection location_positions Positions
 #'
-#' @param sim a spatial interaction model object
+#' @param sim a spatial interaction model object (an object of class `sim`), a
+#'   collection of spatial interaction models (an object of class `sim_list`)
+#'   or a data frame of spatial interaction models (an object of class
+#'   `sim_df`)
 #'
-#' @returns for `destination_positions` `NULL` or coordinate matrix for the
-#'   destination locations. for `destination_positions<-` the modified `sim`
-#'   object
+#' @returns for `destination_positions`, `NULL` or the coordinate matrix for the
+#'   destination locations. For `destination_positions<-`, the modified `sim`,
+#'   `sim_list` or `sim_df` object.
 #' @export
 #'
 #' @examples
 #' positions <- as.matrix(french_cities[1:10, c("th_longitude", "th_latitude")])
+#' colnames(positions) <- c("longitude", "latitude")
 #' distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
 #' production <- rep(1, 10)
 #' attractiveness <- rep(1, 10)
 #' model <- static_blvim(distances, production, 1.5, 1, attractiveness)
 #' destination_positions(model) <- positions
 #' destination_positions(model)
-#' @seealso [location_positions()], [origin_positions()]
+#' @seealso [location_positions()], [origin_positions()], [destination_names()]
 destination_positions <- function(sim) {
   UseMethod("destination_positions")
 }
 
 #' @export
 destination_positions.sim <- function(sim) {
-  sim$destination[["positions"]]
+  get_location_field(sim, "positions", "destination")
 }
 
 #' @export
+destination_positions.sim_list <- destination_positions.sim
+
+#' @export
+destination_positions.sim_df <- destination_positions.sim
+
+#' @export
 #' @rdname destination_positions
-#' @param value a matrix with as many rows as  the number of destination
-#'   locations and 2 or 3 columns, or `NULL`
+#' @param value a numeric matrix with as many rows as the number of
+#'   destination locations and 2 or 3 columns, or `NULL`
 `destination_positions<-` <- function(sim, value) {
   UseMethod("destination_positions<-")
 }
 
 #' @export
 `destination_positions<-.sim` <- function(sim, value) {
-  check_positions(value, ncol(sim$Y))
-  sim$destination[["positions"]] <- value
-  if (!sim_is_bipartite(sim)) {
-    sim$origin[["positions"]] <- value
-  }
-  sim
+  set_location_field(sim, "positions", "destination", value)
 }
+
+#' @export
+`destination_positions<-.sim_list` <- `destination_positions<-.sim`
+
+#' @export
+`destination_positions<-.sim_df` <- `destination_positions<-.sim`

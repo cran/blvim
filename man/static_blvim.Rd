@@ -16,52 +16,63 @@ static_blvim(
 )
 }
 \arguments{
-\item{costs}{a cost matrix}
+\item{costs}{A numeric cost matrix, with one row per origin and one column
+per destination, without missing values. Infinite costs are allowed (an
+origin does not reach a destination) but each origin must reach at least
+one destination.}
 
-\item{X}{a vector of production constraints}
+\item{X}{A numeric vector of positive production constraints, with one
+value per origin.}
 
-\item{alpha}{the return to scale parameter}
+\item{alpha}{A positive number, the return to scale parameter.}
 
-\item{beta}{the inverse cost scale parameter}
+\item{beta}{A positive number, the inverse cost scale parameter.}
 
-\item{Z}{a vector of destination attractivenesses}
+\item{Z}{A numeric vector of non-negative destination attractivenesses,
+with one value per destination. Each origin must reach (with a finite
+cost) at least one destination with a positive attractiveness.}
 
-\item{bipartite}{when \code{TRUE} (default value), the origin and destination
-locations are considered to be distinct. When \code{FALSE}, a single set of
-locations plays the both roles. This has only consequences in functions
-specific to this latter case such as \code{\link[=terminals]{terminals()}}.}
+\item{bipartite}{A logical scalar. When \code{TRUE} (default value), the origin
+and destination locations are considered to be distinct. When \code{FALSE}, a
+single set of locations plays both roles: the cost matrix must be square,
+the origin and destination location data are identical (when only one
+of \code{origin_data} and \code{destination_data} is given, it is used for both;
+when both are given, they must be identical) and the
+functions specific to this case, such as \code{\link[=terminals]{terminals()}}, can be used. In
+\code{\link[=blvim]{blvim()}} and \code{\link[=grid_blvim]{grid_blvim()}}, it also changes the default starting point
+(see the Initialisation and multiple runs section of \code{\link[=blvim]{blvim()}}).}
 
 \item{origin_data}{\code{NULL} or a list of additional data about the origin
-locations (see details)}
+locations (see the Location data section).}
 
 \item{destination_data}{\code{NULL} or a list of additional data about the
-destination locations (see details)}
+destination locations (see the Location data section).}
 }
 \value{
 an object of class \code{sim} (and \code{sim_wpc}) for spatial interaction
-model that contains the matrix of flows from the origin locations to the
+models that contains the matrix of flows from the origin locations to the
 destination locations (see \eqn{(Y_{ij})_{1\leq i\leq n, 1\leq j\leq p}}
 above) and the attractivenesses of the destination locations.
 }
 \description{
 This function computes flows between origin locations and destination
-locations according to the production constrained entropy maximising model
+locations according to the production-constrained entropy-maximising model
 proposed by A. Wilson.
 }
 \details{
 The model computes flows using the following parameters:
 \itemize{
-\item \code{costs} (\eqn{c}) is a \eqn{n\times p} matrix whose \eqn{(i,j )} entry is
+\item \code{costs} (\eqn{c}) is an \eqn{n\times p} matrix whose \eqn{(i,j)} entry is
 the cost of having a "unitary" flow from origin location \eqn{i} to
 destination location \eqn{j}
-\item \code{X} (\eqn{X}) is a vector of size \eqn{n} containing non negative
+\item \code{X} (\eqn{X}) is a vector of size \eqn{n} containing positive
 production constraints for the \eqn{n} origin locations
-\item \code{alpha} (\eqn{\alpha}) is a return to scale parameter that enhance (or
-reduce if smaller that 1) the attractivenesses of destination locations when
+\item \code{alpha} (\eqn{\alpha}) is a return to scale parameter that enhances (or
+reduces if smaller than 1) the attractivenesses of destination locations when
 they are larger than 1
 \item \code{beta} (\eqn{\beta}) is the inverse of a cost scale parameter, i.e., costs
 are multiplied by \code{beta} in the model
-\item \code{Z} (\eqn{Z}) is a vector of size \eqn{p} containing the positive
+\item \code{Z} (\eqn{Z}) is a vector of size \eqn{p} containing the non-negative
 attractivenesses of the \eqn{p} destination locations
 }
 
@@ -75,7 +86,7 @@ The model is production constrained because
 
 \deqn{\forall i,\quad X_i=\sum_{j=1}^{p}Y_{ij},}
 
-that is the origin location \eqn{i} sends a total flow of exactly \eqn{X_i}.
+that is, origin location \eqn{i} sends a total flow of exactly \eqn{X_i}.
 }
 \section{Location data}{
 While models in this package do not use location data beyond \code{X} and \code{Z},
@@ -85,7 +96,7 @@ models.
 
 Spatial interaction models can store names for origin and destination
 locations, using \code{\link[=origin_names<-]{origin_names<-()}} and \code{\link[=destination_names<-]{destination_names<-()}}. Names
-are taken by default from names of the cost matrix \code{costs}. More precisely,
+are taken by default from the names of the cost matrix \code{costs}. More precisely,
 \code{rownames(costs)} is used for origin location names and \code{colnames(costs)} for
 destination location names.
 }
@@ -97,12 +108,20 @@ destination locations, using \code{\link[=origin_positions<-]{origin_positions<-
 \code{\link[=destination_positions<-]{destination_positions<-()}}.
 }
 
+\subsection{Origin and destination location variables}{
+
+Spatial interaction models can store any other data about the origin and
+destination locations (e.g. their population or their region) as data
+frames with one row per location, using \code{\link[=origin_variables<-]{origin_variables<-()}} and
+\code{\link[=destination_variables<-]{destination_variables<-()}}.
+}
+
 \subsection{Specifying location data}{
 
 In addition to the functions mentioned above, location data can be specified
 directly using the \code{origin_data} and \code{destination_data} parameters. Data are
-given by a list whose components are not interpreted excepted the following
-ones:
+given by a list whose components are not interpreted except for the
+following ones:
 \itemize{
 \item \code{names} is used to specify location names and its content has to follow
 the restrictions documented in \code{\link[=origin_names<-]{origin_names<-()}} and
@@ -110,12 +129,21 @@ the restrictions documented in \code{\link[=origin_names<-]{origin_names<-()}} a
 \item \code{positions} is used to specify location positions and its content has
 to follow the restrictions documented in \code{\link[=origin_positions<-]{origin_positions<-()}} and
 \code{\link[=destination_positions<-]{destination_positions<-()}}
+\item \code{variables} is used to specify location variables and its content has
+to follow the restrictions documented in \code{\link[=origin_variables<-]{origin_variables<-()}} and
+\code{\link[=destination_variables<-]{destination_variables<-()}}
 }
+
+The location data are checked before any calculation. When \code{bipartite} is
+\code{FALSE}, a single set of locations plays both roles: the data given in one
+of \code{origin_data} and \code{destination_data} are used for both, the other being
+left to \code{NULL}.
 }
 }
 
 \examples{
 positions <- as.matrix(french_cities[1:10, c("th_longitude", "th_latitude")])
+colnames(positions) <- c("longitude", "latitude")
 distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
 production <- rep(1, 10)
 attractiveness <- log(french_cities$area[1:10])
@@ -139,6 +167,8 @@ associated developments", Environment and Planning A: Economy and Space,
 3(1), 1-32 \doi{10.1068/a030001}
 }
 \seealso{
-\code{\link[=origin_names]{origin_names()}}, \code{\link[=destination_names]{destination_names()}}, \code{\link[=origin_positions]{origin_positions()}},
-\code{\link[=destination_positions]{destination_positions()}}
+\code{\link[=blvim]{blvim()}} for the dynamic model, \code{\link[=flows]{flows()}}, \code{\link[=production]{production()}} and
+\code{\link[=attractiveness]{attractiveness()}} for extracting the results, and \code{\link[=origin_names]{origin_names()}},
+\code{\link[=destination_names]{destination_names()}}, \code{\link[=origin_positions]{origin_positions()}}, \code{\link[=destination_positions]{destination_positions()}}
+for location data.
 }

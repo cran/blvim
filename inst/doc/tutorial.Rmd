@@ -1,0 +1,787 @@
+---
+title: "Getting started with blvim: retail centres in Île-de-France"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with blvim: retail centres in Île-de-France}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+library(blvim)
+## we use ggplot2 for graphical representations
+library(ggplot2)
+## the minimal theme of ggplot2 for all the figures
+theme_set(theme_minimal())
+```
+
+This tutorial walks through a complete analysis with `blvim`, from the
+preparation of the data to the interpretation of an equilibrium of the
+Boltzmann–Lotka–Volterra (BLV) model. It follows the original motivation of
+the model: given the residents of a region and the travel times between its
+cities, where do retail centres develop, and which areas do they serve?
+
+The introduction of the package (`README`) presents the basic functions on a
+toy example; this tutorial focuses on the practical choices of an analysis:
+units and scale of the costs, starting points of the algorithm, checks of the
+results and conversion factors. The theory of the model is presented in
+`vignette("theory")` and `vignette("potential")`, and the systematic
+exploration of the parameter space in `vignette("grid")`.
+
+## Data
+
+We consider the `r sum(french_cities$region == 11)` cities of Île-de-France
+(the Paris region) included in the `french_cities` data set. In a retail
+interpretation of the model, the flows are shopping trips:
+
+- the production $X_i$ of city $i$ is the number of trips made by its
+  residents during a given period, here one trip per resident: its
+  population in thousands;
+- the flow $Y_{ij}$ is the number of trips from city $i$ to city $j$, and the
+  incoming flow of city $j$ is the number of visits it receives;
+- the attractiveness $Z_j$ of city $j$ measures the size of its retail
+  activity, for instance its shopping floor space, which is sustained by the
+  visits it receives;
+- the cost $c_{ij}$ is the travel time by car from $i$ to $j$, taken from the
+  `french_cities_times` data set. The times are given in seconds and we
+  convert them into minutes.
+
+```{r}
+idf <- french_cities$region == 11
+cities <- french_cities[idf, ]
+times <- french_cities_times[idf, idf] / 60
+rownames(times) <- cities$name
+colnames(times) <- cities$name
+trips <- cities$population / 1000
+```
+
+The region is dominated by Paris, whose population is larger than that of the
+`r sum(idf) - 1` other cities combined.
+
+```{r}
+head(cities[c("name", "population")])
+sum(cities$population[-1])
+```
+
+Each city is both an origin (its residents) and a destination (its shops): the
+model is therefore *non-bipartite* (`bipartite = FALSE`). The travel times
+are not symmetric, which is not a problem for the model. A part of the trips
+of the residents of a city stay in the city, at no cost, as the diagonal of
+`times` is zero.
+
+The names and the positions of the cities are not used by the model, but they
+are needed by most of the representations of the results. They can be given
+at creation with the `origin_data` and `destination_data` arguments, as
+here, or set afterwards with `origin_positions<-()`,
+`destination_positions<-()` and the other replacement functions, on a model
+or on a whole collection of models (see `vignette("grid")`). For a
+non-bipartite model, both arguments must be identical. `location_data()`
+builds them from the columns of a data frame with one row per location (or
+from an `sf` object of points). The positions are the longitudes and
+latitudes of the town halls, whose columns are renamed `longitude` and
+`latitude` in the selection: the axis titles of the maps come from these
+names.
+
+```{r}
+locations <- location_data(cities,
+  names = name,
+  positions = c(longitude = th_longitude, latitude = th_latitude)
+)
+```
+
+## The cost scale
+
+The parameter $\beta$ multiplies the costs in the model: $1/\beta$ is a cost
+scale, here a duration in minutes. A change of the unit of the costs must
+therefore be compensated by a change of $\beta$, and a range of $\beta$ that
+works for one data set has no reason to work for another. A simple way to
+calibrate it is to compute the mean travel time of the static model with
+uniform attractivenesses, `static_blvim()`, for several cost scales, with
+`mean_cost()`, the mean cost of the trips of a model.
+
+```{r}
+scales <- c(1, 2, 3, 4, 5, 6, 8, 10, 15)
+static_times <- sapply(scales, function(scale) {
+  mean_cost(static_blvim(times, trips, 1.2, 1 / scale,
+    Z = rep(1, nrow(cities)), bipartite = FALSE
+  ))
+})
+```
+
+```{r cost_scale, fig.width = 6, fig.height = 3.5}
+#| fig.alt: >
+#|   Mean travel time of the static model, in minutes, as a function of the
+#|   cost scale, from 1 to 15 minutes. The curve starts at zero, rises slowly
+#|   up to a scale of 3 minutes, then almost linearly up to 13 minutes at a
+#|   scale of 8 minutes, and flattens towards 20 minutes at a scale of 15
+#|   minutes. A dashed horizontal line shows the median travel time between
+#|   two cities, 28 minutes.
+median_time <- median(times[upper.tri(times)])
+ggplot(
+  data.frame(scale = scales, mean_time = static_times),
+  aes(scale, mean_time)
+) +
+  geom_line() +
+  geom_point() +
+  geom_hline(yintercept = median_time, linetype = "dashed") +
+  labs(x = "cost scale (minutes)", y = "mean travel time (minutes)")
+```
+
+With a scale of one minute, the residents shop almost exclusively in their
+own city. With a scale of 15 minutes, the mean trip lasts
+`r round(static_times[scales == 15])` minutes, getting closer to the median
+travel time between two cities of the region (`r round(median_time)`
+minutes, dashed line): the cost matters less and less. The interesting cost
+scales are in between.
+
+`calibrate_beta()` inverts these relations: it gives the values of $\beta$
+at which the static model with uniform attractivenesses reaches a target mean
+cost, or a target share of *local trips*, the trips that stay in their city
+(more generally, the trips to the cheapest destination of their origin).
+
+```{r}
+local_shares <- c(0.95, 0.75, 0.5, 0.25)
+data.frame(
+  local_share = local_shares,
+  scale = 1 / calibrate_beta(times, trips, local_share = local_shares)
+)
+1 / calibrate_beta(times, trips, mean_cost = 10)
+```
+
+Below a scale of about two minutes, almost all the trips stay in their city
+and the model has nearly no exchange to work with. Between 3 and 6 minutes,
+from 86% to 45% of the trips stay local while the others reach the
+neighbouring cities: this is the range used below. A mean trip of 10 minutes, a plausible
+duration for a shopping trip, corresponds to a scale of about 6 minutes, but
+keep in mind that the equilibria of the model make the trips longer than with
+uniform attractivenesses, as we will see.
+
+## A first equilibrium
+
+The BLV model lets the attractivenesses adapt to the visits they attract: at
+equilibrium, the incoming flow of each city, the number of visits it
+receives, is its attractiveness multiplied by a conversion factor, equal to
+one by default (see below). `blvim()` computes such an equilibrium. We use $\alpha = 1.2$, a
+moderate return to scale, and a cost scale of 4 minutes.
+
+```{r}
+model <- blvim(times, trips, 1.2, 1 / 4,
+  bipartite = FALSE,
+  origin_data = locations, destination_data = locations
+)
+model
+```
+
+Without initial attractivenesses, `blvim()` starts from the productions of
+the cities ($Z_j = X_j$ in the non-bipartite case): each city starts with as
+many visits as its residents make trips, a natural guess. Before
+looking at the result, we check that the algorithm converged.
+
+```{r}
+sim_converged(model)
+sim_diagnostic(model)
+```
+
+The duality gap measures how far the attractivenesses are from an
+equilibrium (see `vignette("potential")`).
+
+## Several starting points
+
+The stable equilibria of the BLV model are the local maxima of a potential
+function (its other equilibria are unstable critical points), and there are
+in general many of them: the result depends on the starting point of the
+algorithm. `blvim_initialise()` generates several starting
+points, `blvim()` runs the algorithm from each of them and keeps the result
+with the largest potential. Here, we use 50 points sampled by the default
+generator.
+
+```{r}
+set.seed(10)
+random_model <- blvim(times, trips, 1.2, 1 / 4,
+  Z = blvim_initialise(n = 50),
+  bipartite = FALSE,
+  origin_data = locations, destination_data = locations
+)
+summary(sim_logs(random_model))
+```
+
+The `autoplot()` method of the logs shows the final potentials of the runs
+in decreasing order: each plateau is a final configuration, and its width
+is the number of runs that reach it.
+
+```{r random_runs, fig.width = 6, fig.height = 3.5}
+#| fig.alt: >
+#|   Staircase plot of the final potentials of the 50 runs, by decreasing
+#|   value. The first three runs reach three distinct configurations, two
+#|   with potentials of about 26200 and one with a potential of about 23200,
+#|   and all the other runs reach the same configuration, with a potential of
+#|   about 22900.
+autoplot(sim_logs(random_model))
+```
+
+Most of the random starting points end in the configuration where Paris
+attracts all the trips of the region (a single active destination). The
+best random run reaches a potential of
+`r format(round(sim_potential(random_model), 1), nsmall = 1)`, lower than the
+one obtained from the productions of the cities
+(`r format(round(sim_potential(model), 1), nsmall = 1)`). A good starting
+point based on the data can therefore be more useful than many random ones.
+
+The default generator, `blvim_simplex_initialise()`, draws the centre of the
+simplex and random points, about half of them on faces of the simplex
+(`face_fraction`), where some cities start with a zero attractiveness.
+`initial_attractiveness()` gives the starting point of the selected run:
+here, a point on a face, where one city starts at zero.
+
+```{r}
+start <- initial_attractiveness(random_model)
+names(start)[start == 0]
+```
+
+A custom generator, a function of the `context` of the model (see
+`blvim_initialise()`), can sample the starting points differently. For
+instance, the `support_size` argument of `sample_weighted_simplex()`, the
+sampler of the default generator, prescribes the number of positive
+attractivenesses of each point, here 20 of the `r nrow(cities)` cities, on
+faces of the simplex drawn at random.
+
+```{r}
+on_faces <- function(context, n, size) {
+  sample_weighted_simplex(context$kappa, context$X_tot, n,
+    support_size = size
+  )$Z
+}
+set.seed(10)
+face_model <- blvim(times, trips, 1.2, 1 / 4,
+  Z = blvim_initialise(on_faces, n = 50, size = 20),
+  bipartite = FALSE,
+  origin_data = locations, destination_data = locations
+)
+sim_potential(face_model)
+```
+
+These starting points do not do better here than those of the default
+generator. A custom generator can also combine random points with a good
+starting point based on the data. The following one adds the productions of
+the cities to the points sampled by the default generator (the centre of the
+simplex and `n - 1` random points).
+
+```{r}
+with_production <- function(context, ...) {
+  random <- blvim_simplex_initialise(context, ...)$Z
+  rbind(context$X / context$kappa, random)
+}
+set.seed(10)
+model <- blvim(times, trips, 1.2, 1 / 4,
+  Z = blvim_initialise(with_production, n = 49),
+  bipartite = FALSE, keep_runs = TRUE,
+  origin_data = locations, destination_data = locations
+)
+logs <- sim_logs(model)
+logs$configuration[1:10]
+which(logs$selected)
+```
+
+The first run, started from the productions, is selected. With
+`keep_runs = TRUE`, the models of all the runs are kept and the best model of
+each distinct final configuration is available with `sim_runs()` (and
+`sim_df_runs()`), which shows the variety of the solutions.
+
+```{r}
+configurations <- sim_df_runs(model, unique = TRUE)
+configurations[c("configuration", "potential", "n_active", "n_runs")]
+```
+
+`sim_configurations()` compares these configurations with the selected one.
+It gives the potential they lose per unit of production (`loss`), here per
+trip, which multiplied by $\alpha/\beta$ is a difference between the mean
+accessibilities of the cities, in minutes (see `sim_configurations()`), the
+share of the visits that go to other destinations (`moved`), and the cities
+that they deactivate (`lost`) and activate (`gained`).
+
+```{r}
+competitors <- sim_configurations(model)
+in_minutes <- competitors$loss * return_to_scale(model) /
+  inverse_cost(model)
+cbind(competitors[c("configuration", "n_active", "moved")], in_minutes)
+```
+
+The best competitor of the selected configuration is
+`r round(in_minutes[2], 2)` minutes of mean accessibility below it. It
+moves `r round(100 * competitors$moved[2])`% of the visits:
+`r length(competitors$lost[[2]])` of the `r competitors$n_active[1]` active
+cities lose their centre and `r competitors$gained[[2]]` gains one.
+
+## Reading the equilibrium
+
+The attractivenesses at equilibrium show which cities host retail centres.
+`sim_active()` identifies the *active* destinations, whose attractiveness is
+not negligible (see `sim_active()` for the precise definition: the other
+attractivenesses are zero or vanishingly small).
+
+```{r}
+Z <- attractiveness(model)
+active <- sim_active(model)
+round(sort(Z[active], decreasing = TRUE))
+```
+
+Only `r sum(active)` of the `r nrow(cities)` cities are active. As the conversion factors are all equal to one (see below),
+the attractiveness of a city equals its incoming flow at equilibrium: Paris
+attracts `r round(100 * Z[1] / sum(Z))`% of the trips of the region, more
+than its share of the residents of the region
+(`r round(100 * trips[1] / sum(trips))`%). The other centres are spread
+across the suburbs. The map below shows the flows between the cities (lines,
+flows smaller than 1 are not shown) and the incoming flows of the
+destinations (discs), with the names of the active destinations.
+
+The maps are drawn over the borders of the departments of Île-de-France,
+installed with the package (simplified from ADMIN EXPRESS COG CARTO, IGN,
+downloaded in December 2026, under the [Etalab Open Licence
+2.0](https://www.data.gouv.fr/pages/legal/licences/etalab-2-0)). The
+`background` argument draws them below the flows and the discs, without
+changing the limits of the maps, those of the cities.
+
+```{r}
+departments <- readRDS(
+  system.file("extdata", "idf_departments.rds", package = "blvim")
+)
+department_borders <- geom_sf(
+  data = departments, fill = NA, colour = "grey60", linewidth = 0.3,
+  inherit.aes = FALSE
+)
+```
+
+```{r idf_map, fig.width = 7, fig.height = 6}
+#| fig.alt: >
+#|   A map of the cities of Île-de-France, with discs proportional to the
+#|   incoming flows of the active destinations, labelled by their names, and
+#|   lines showing the flows between the cities. Paris, in the centre, has by
+#|   far the largest disc. Drancy and Asnières-sur-Seine, north-east and
+#|   north-west of Paris, have the next largest discs and receive the largest
+#|   flows from their neighbours. Smaller centres are spread around Paris,
+#|   up to Cergy, Meaux and Évry-Courcouronnes on the outskirts of the region.
+#|   The department borders are drawn in light grey under the map.
+autoplot(model,
+  with_positions = TRUE, show_destination = TRUE, with_names = TRUE,
+  cut_off = 1, background = department_borders
+) +
+  coord_sf(crs = "epsg:4326")
+```
+
+Paris receives visitors from most cities:
+`r sum(flows(model)[-1, 1] > 0.01 * trips[-1])` of the
+`r nrow(cities) - 1` other cities send it more than 1% of their trips.
+But where do the residents of each city shop *mainly*? Central place theory
+answers with the nodal structure of Nystuen and Dacey. `terminals()` finds
+the dominant cities, i.e. the cities that receive more than the city to which
+they send their largest flow. In this model, they are exactly the active
+cities.
+
+```{r}
+setequal(names(terminals(model)), names(which(active)))
+```
+
+`nd_graph()` gives the nodal flows, i.e. the largest flow of each other
+city. Here, each of them goes directly to a retail centre, so they define the
+catchment areas of the centres.
+
+```{r}
+nodal <- nd_graph(model)
+all(nodal$to %in% terminals(model))
+catchments <- split(cities$name[nodal$from], cities$name[nodal$to])
+lengths(catchments)
+```
+
+`autoplot()` represents the nodal flows with `flows = "nodal"`. Combined
+with the attractivenesses, this gives a map of the catchment areas, which
+stand out when the arrows are coloured by their destination. The argument
+`flow_colour_by` colours the arrows by a value of the flows, evaluated in
+the columns of the individual flows (those of
+`fortify(model, with_positions = TRUE, with_names = TRUE)`), here the name
+of their destination, `destination_name`.
+
+```{r idf_nodal, fig.width = 7, fig.height = 6}
+#| fig.alt: >
+#|   A map of the retail centres of Île-de-France, shown as discs whose size
+#|   grows with their attractiveness and labelled by their names, with lines
+#|   linking each other city to the centre where its residents mainly shop,
+#|   the line width growing with the flow and its colour giving the centre,
+#|   with a legend of the three centres. Drancy and Asnières-sur-Seine,
+#|   north-east and north-west of Paris, are linked to about ten cities
+#|   each, Paris to four of its neighbours, and the other centres to no
+#|   other city.
+#|   The department borders are drawn in light grey under the map.
+autoplot(model, "nodal",
+  with_positions = TRUE, show_attractiveness = TRUE, with_names = TRUE,
+  flow_colour_by = destination_name, background = department_borders
+) +
+  coord_sf(crs = "epsg:4326") +
+  labs(colour = "centre")
+```
+
+Paris is the main destination of only a few of its neighbours: the residents
+of most cities shop mainly in a closer suburban centre, and partly in Paris.
+The other `r sum(active) - length(catchments)` centres are the main
+destination of no other city: more than half of their incoming flow comes
+from their own residents.
+
+Do the catchment areas follow the administrative borders? The cities belong
+to the `r length(unique(cities$department))` departments of Île-de-France,
+given in `french_cities`. We attach them to the model as a variable of the
+locations (for a non-bipartite model, `destination_variables<-()` sets the
+variables of the origins too). The disks are then coloured by the department
+of their city with `disk_colour_by = department`, evaluated in the variables
+of the locations, and the arrows by whether they stay in the department of
+their origin, with an expression of the prefixed variables of their two
+ends, `origin_department == destination_department`.
+
+```{r}
+destination_variables(model) <- data.frame(department = cities$department)
+```
+
+```{r idf_departments, fig.width = 7, fig.height = 7.5}
+#| fig.alt: >
+#|   The map of the nodal flows with the disks of the attractivenesses
+#|   coloured by department, and the arrows in grey when they stay in the
+#|   department of their origin and in dark red when they cross a border.
+#|   The arrows to Drancy and Asnières-sur-Seine are mostly grey, but the
+#|   one from Fontenay-sous-Bois to Drancy, those from Épinay-sur-Seine,
+#|   Saint-Ouen-sur-Seine and Sartrouville to Asnières-sur-Seine and all the
+#|   arrows to Paris are dark red.
+#|   The department borders are drawn in light grey under the map.
+autoplot(model, "nodal",
+  with_positions = TRUE, show_attractiveness = TRUE,
+  disk_colour_by = department,
+  flow_colour_by = origin_department == destination_department,
+  background = department_borders
+) +
+  scale_colour_manual(
+    values = c("TRUE" = "grey50", "FALSE" = "darkred"),
+    labels = c("TRUE" = "same department", "FALSE" = "other department")
+  ) +
+  coord_sf(crs = "epsg:4326") +
+  labs(colour = "nodal flow")
+```
+
+`r sum(cities$department[nodal$from] != cities$department[nodal$to])` of
+the `r nrow(nodal)` nodal flows cross a department border: the catchment
+areas of the two large suburban centres extend over the neighbouring
+departments, and Paris, a department on its own, draws its nodal flows only
+from the other departments.
+
+Two summaries characterise the concentration of the retail activity: the
+diversity of the destinations (see `diversity()`, the exponential of the
+entropy of the incoming flows, which ranges from 1 when a single destination
+attracts everything to the number of destinations when the flows are evenly
+spread), and the mean travel time.
+
+```{r}
+diversity(model)
+mean_cost(model)
+```
+
+The concentration of the retail activity in a few centres makes the trips
+longer than in the static model with uniform attractivenesses
+(`r round(static_times[scales == 4], 1)` minutes).
+
+`summary()` gathers these characteristics of an equilibrium in a single
+overview: size of the model, total flow, mean cost of the trips, diversity,
+terminals, convergence, active destinations, potential, lead of the selected
+configuration over the second best one of the runs (see
+`sim_configurations()`) and main destinations.
+
+```{r}
+summary(model)
+```
+
+## Changing the parameters
+
+`grid_blvim()` computes the equilibria for all the combinations of a set of
+values of $\alpha$ and $\beta$. With `shared_start = TRUE`, the starting
+points are generated once and shared by all the models. `sim_df()` turns the
+result into a data frame with one row per model, with columns that summarise
+the models (among which `diversity` and `mean_cost`), to which we add our own
+statistics.
+
+```{r}
+set.seed(10)
+models <- grid_blvim(times, trips,
+  alphas = c(1.1, 1.2, 1.3), betas = 1 / c(3, 4, 5, 6),
+  Z = blvim_initialise(with_production, n = 49),
+  bipartite = FALSE, shared_start = TRUE,
+  origin_data = locations, destination_data = locations
+)
+models_df <- sim_df(models)
+models_df$scale <- 1 / models_df$beta
+models_df$active <- rowSums(grid_sim_active(models))
+models_df$paris_share <- sapply(models, function(m) {
+  attractiveness(m)[1] / sum(attractiveness(m))
+})
+format(models_df[c(
+  "alpha", "scale", "active", "diversity", "paris_share", "mean_cost"
+)], digits = 2)
+```
+
+`grid_autoplot()` shows the models side by side, one panel per row of the
+data frame, here with the incoming flows of the destinations on the map.
+
+```{r idf_grid, fig.width = 7.5, fig.height = 6.5}
+#| fig.alt: >
+#|   Twelve small maps of Île-de-France, one per pair of parameters, with
+#|   alpha equal to 1.1, 1.2 and 1.3 in rows and the cost scale equal to 3,
+#|   4, 5 and 6 minutes in columns. Each map shows the incoming flows of the
+#|   destinations as discs. With a cost scale of 3 minutes, many small
+#|   centres surround a large disc for Paris. The number of centres decreases
+#|   to the right and to the bottom, and the last maps show only three
+#|   discs, Paris, Drancy and Asnières-sur-Seine, from a cost scale of 5
+#|   minutes with alpha equal to 1.3 and of 6 minutes with any alpha.
+#|   The department borders are drawn in light grey under the maps.
+grid_autoplot(models_df,
+  paste0("alpha = ", alpha, ", scale = ", scale),
+  flows = "destination", with_positions = TRUE,
+  background = department_borders
+) +
+  coord_sf(crs = "epsg:4326") +
+  theme(
+    axis.text = element_blank(), axis.ticks = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+Larger values of $\alpha$ and of the cost scale $1/\beta$ concentrate the
+retail activity: fewer centres, a larger share for Paris and longer trips.
+From a cost scale of about 5 minutes, the retail structure reduces to three
+centres, Paris, Drancy and Asnières-sur-Seine, all the sooner as $\alpha$ is
+large. Small changes of
+the parameters can therefore lead to completely different equilibria;
+`vignette("grid")` shows how to explore these changes on larger grids, and
+`vignette("stability")` how to measure the stability of an equilibrium and
+its sensitivity to the parameters.
+
+## Trips inside the cities
+
+So far, the trips that stay in their city are free: the diagonal of `times`
+is zero. This favours the local trips, all the more as the cost scale is
+small, while a trip inside a large city can take longer than a trip to a
+small neighbouring one. A simple estimate of the travel time inside a city
+treats it as a disc of the same area: the mean distance between two random
+points of a disc of radius $R$ is $128R/(45\pi)$, about $0.9R$, which we
+convert into minutes at an average speed of 30 km/h.
+
+```{r}
+radius <- sqrt(cities$area / pi)
+inside <- 128 * radius / (45 * pi) / 30 * 60
+times_inside <- times
+diag(times_inside) <- inside
+summary(inside)
+```
+
+These times range from `r round(min(inside), 1)` to
+`r round(max(inside), 1)` minutes (Paris), always below the time to the
+nearest other city: the cheapest destination of the residents is still
+their own city. The calibration of the cost scale changes nonetheless, as
+staying is no longer free.
+
+```{r}
+inside_calibration <- 1 / calibrate_beta(times_inside, trips,
+  local_share = c(0.75, 0.5)
+)
+inside_calibration
+```
+
+The same shares of local trips now need much smaller cost scales
+(`r round(inside_calibration[1], 1)` and `r round(inside_calibration[2], 1)`
+minutes instead of `r round(1 / calibrate_beta(times, trips, local_share = 0.75), 1)`
+and `r round(1 / calibrate_beta(times, trips, local_share = 0.5), 1)`). We compare the equilibrium of the
+previous sections (zero diagonal, scale of 4 minutes) to two equilibria with
+the times inside the cities: at the same scale, and at the scale that gives
+the same share of local trips in the static model with uniform
+attractivenesses.
+
+```{r}
+local_share <- function(model) sum(diag(flows(model))) / sum(trips)
+inside_scales <- c(
+  4,
+  1 / calibrate_beta(times_inside, trips,
+    local_share = local_share(static_blvim(times, trips, 1.2, 1 / 4,
+      Z = rep(1, nrow(cities)), bipartite = FALSE
+    ))
+  )
+)
+inside_models <- lapply(inside_scales, function(scale) {
+  set.seed(10)
+  blvim(times_inside, trips, 1.2, 1 / scale,
+    Z = blvim_initialise(with_production, n = 49),
+    bipartite = FALSE,
+    origin_data = locations, destination_data = locations
+  )
+})
+compared <- c(list(model), inside_models)
+comparison <- data.frame(
+  diagonal = c("zero", "inside", "inside"),
+  scale = c(4, inside_scales),
+  active = sapply(compared, function(m) sum(sim_active(m))),
+  paris_share = sapply(compared, function(m) {
+    attractiveness(m)[1] / sum(attractiveness(m))
+  }),
+  local_share = sapply(compared, local_share),
+  mean_cost = sapply(compared, mean_cost)
+)
+format(comparison, digits = 2)
+```
+
+At the same cost scale, the times inside the cities reduce the share of the
+local trips and concentrate the retail activity: the number of active
+centres drops from `r comparison$active[1]` to
+`r comparison$active[2]`, and the mean trip is more than twice as long. At the scale that keeps the same share of local trips with
+uniform attractivenesses, the effect is reversed: the costs between the
+cities matter more relative to staying, and the activity spreads over
+`r comparison$active[3]` centres, with a smaller share for Paris
+(`r round(100 * comparison$paris_share[3])`% instead of
+`r round(100 * comparison$paris_share[1])`%). The diagonal of the costs is
+thus a modelling choice in its own right, as important as the cost scale, and
+the calibration of the scale must be done with the costs actually used.
+
+## Conversion factors
+
+So far, one unit of attractiveness was sustained by one visit in all the
+cities. In practice, the number of visits needed to sustain the same
+attractiveness varies between places: when the attractiveness is
+interpreted as a shopping floor space, for instance, the large stores of a
+city centre can need more visitors per unit of floor space than the smaller
+shops of the suburbs to remain attractive. The conversion factors
+$\kappa_j$ of `blvim()` model this: at equilibrium, the incoming flow of city
+$j$ is $\kappa_j Z_j$. Let us assume that a unit of attractiveness needs
+twice as many visits in Paris as in the suburbs.
+
+```{r}
+kappa <- ifelse(cities$name == "Paris", 2, 1)
+set.seed(10)
+paris_kappa <- blvim(times, trips, 1.2, 1 / 5,
+  Z = blvim_initialise(with_production, n = 49), kappa = kappa,
+  bipartite = FALSE,
+  origin_data = locations, destination_data = locations
+)
+set.seed(10)
+same_kappa <- blvim(times, trips, 1.2, 1 / 5,
+  Z = blvim_initialise(with_production, n = 49),
+  bipartite = FALSE,
+  origin_data = locations, destination_data = locations
+)
+sim_conversion(paris_kappa)[1:3]
+```
+
+With a cost scale of 5 minutes, the conversion factor reduces the share of
+the trips of the region that go to Paris, and leaves room for more centres in
+the suburbs. We compare the incoming flows, as the
+attractivenesses of the two models are no longer in the same unit for Paris.
+
+```{r}
+compare <- function(model) {
+  flow <- destination_flow(model)
+  c(
+    paris_share = flow[[1]] / sum(flow),
+    active = sum(sim_active(model)),
+    diversity = diversity(model)
+  )
+}
+round(rbind(
+  same_kappa = compare(same_kappa),
+  paris_kappa = compare(paris_kappa)
+), 2)
+```
+
+The two models share their costs and locations, so they can be gathered in a
+`sim_list()` and compared on the same map with `grid_autoplot()`.
+
+```{r idf_kappa, fig.width = 7.5, fig.height = 4}
+#| fig.alt: >
+#|   Two maps of Île-de-France with the flows between the cities and the
+#|   incoming flows of the destinations, for a cost scale of 5 minutes. On
+#|   the left, with the same conversion factor everywhere, almost all the
+#|   flows go to Paris and to two other centres north of Paris, the small
+#|   remainder to two centres on the outskirts of the region. On the
+#|   right, with a conversion factor of 2 for Paris, Paris has a smaller disc
+#|   and several suburban centres around it receive the flows of their
+#|   neighbours.
+#|   The department borders are drawn in light grey under the maps.
+kappa_df <- sim_df(sim_list(list(same_kappa, paris_kappa)))
+kappa_df$paris <- factor(
+  c("same conversion factor", "conversion factor 2 for Paris"),
+  levels = c("same conversion factor", "conversion factor 2 for Paris")
+)
+grid_autoplot(kappa_df, paris,
+  with_positions = TRUE, show_destination = TRUE, cut_off = 1,
+  background = department_borders
+) +
+  coord_sf(crs = "epsg:4326") +
+  theme(
+    axis.text = element_blank(), axis.ticks = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+`location_autoplot()` maps any value attached to the destinations. The
+difference of the incoming flows of the two models shows in a single map the
+visitors that the suburban centres take from Paris: the total number of trips
+is the same in both models, so the gains balance the losses, mostly the loss
+of Paris. The
+default title of the size legend is the expression of the value, too long
+here: `labs()` replaces it, and the legends go below the map.
+
+```{r idf_kappa_difference, fig.width = 6, fig.height = 5}
+#| fig.alt: >
+#|   Map of Île-de-France with one disc per destination whose incoming flow
+#|   changes by more than 1 between the two models. Paris has the largest
+#|   disc, coloured as a loss, as are two small discs on the outskirts of the
+#|   region, Cergy and Évry-Courcouronnes. Seven suburban centres around
+#|   Paris, the largest being Vitry-sur-Seine, Drancy and
+#|   Boulogne-Billancourt, have smaller discs coloured as gains. The legends
+#|   of the sign and of the size of the change in visits are below the map.
+#|   The department borders are drawn in light grey under the map.
+location_autoplot(paris_kappa,
+  destination_flow(paris_kappa) - destination_flow(same_kappa),
+  with_positions = TRUE, with_names = TRUE, cut_off = 1,
+  background = department_borders
+) +
+  coord_sf(crs = "epsg:4326") +
+  theme(
+    axis.text = element_blank(), axis.ticks = element_blank(),
+    legend.position = "bottom"
+  ) +
+  labs(size = "change in visits")
+```
+
+Note that the generator of starting points takes the conversion factors into
+account: the default generator samples attractivenesses that satisfy
+$\sum_j \kappa_j Z_j = \sum_i X_i$, and `with_production()` divides the
+productions by the conversion factors.
+
+## Where to go next
+
+- `vignette("graphics")` presents all the graphical representations of the
+  models used above (flow matrices, maps, nodal structures, colours and
+  names) and their options.
+- `vignette("grid")` explores the parameter space systematically, with
+  summaries, clustering and graphical representations of collections of
+  models.
+- `vignette("potential")` explains the potential function and the gradient
+  algorithms of `blvim()`, and shows how to monitor their iterations with
+  `sim_history()`.
+- `vignette("stability")` analyses the stability of the equilibria and their
+  sensitivity to $\alpha$ and $\beta$.
+- `vignette("theory")` presents the model of Harris and Wilson and its
+  variants.
+- The [case study of the French cities](https://fabrice-rossi.github.io/blvim/articles/french-cities.html)
+  on the package website applies the tools of `vignette("grid")` to a
+  bipartite model.
+- The [case study of the Khabur Triangle](https://fabrice-rossi.github.io/blvim/articles/khabur.html)
+  on the package website explores archaeological settlement data, with the
+  greedy search and parallel computation on hundreds of sites.

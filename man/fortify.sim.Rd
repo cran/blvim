@@ -7,10 +7,12 @@
 \method{fortify}{sim}(
   model,
   data,
-  flows = c("full", "destination", "attractiveness"),
+  flows = c("full", "destination", "attractiveness", "nodal", "main"),
   with_names = FALSE,
   with_positions = FALSE,
   cut_off = 100 * .Machine$double.eps^0.5,
+  with_variables = FALSE,
+  main_tolerance = 0.1,
   ...
 )
 }
@@ -19,93 +21,155 @@
 
 \item{data}{not used}
 
-\item{flows}{\code{"full"} (default),  \code{"destination"} or \code{"attractiveness"}, see
-details.}
+\item{flows}{\code{"full"} (default), \code{"destination"}, \code{"attractiveness"},
+\code{"nodal"} (non bipartite models only) or \code{"main"}, see details.}
 
 \item{with_names}{specifies whether the extracted data frame includes
-location names (\code{FALSE} by default)}
+location names (\code{FALSE} by default): the names of the destination
+locations for \code{"destination"} and \code{"attractiveness"}, the names of the
+origin and of the destination locations for \code{"full"}, \code{"nodal"} and
+\code{"main"}}
 
 \item{with_positions}{specifies whether the extracted data frame is based on
 location positions (\code{FALSE} by default)}
 
-\item{cut_off}{cut off limit for inclusion of a flow row in the final data
-frame.}
+\item{cut_off}{cut-off limit for inclusion of a flow row in the final data
+frame, absolute, in the unit of the extracted values. The default value,
+\code{100 * sqrt(.Machine$double.eps)} (about 1.5e-6), only removes the
+numerical zeros, such as the inactive destinations.}
 
-\item{...}{additional parameters, not used currently}
+\item{with_variables}{specifies whether the extracted data frame includes
+the variables of the locations (\code{FALSE} by default), see details}
+
+\item{main_tolerance}{the relative tolerance of the main flows
+(\code{flows = "main"}), a single number in \eqn{[0, 1)} (0.1 by default): the
+main flows of an origin are its flows that are at least
+\code{1 - main_tolerance} times its largest flow, see \code{\link[=main_flows]{main_flows()}}. A
+warning is issued when it is given for another representation.}
+
+\item{...}{not used, must be empty (an error is raised otherwise, e.g.
+for a misspelled argument name)}
 }
 \value{
 a data frame, see details
 }
 \description{
 This function extracts from a spatial interaction model different types of
-data frame that can be used to produce graphical representations.
+data frames that can be used to produce graphical representations.
 \code{\link[=autoplot.sim]{autoplot.sim()}} leverages this function to produce its graphical
 representations.
 }
 \details{
 The data frame produced by the method depends on the values of \code{flows} and
-\code{with_positions}. The general principal is to have one row per flow, either a
+\code{with_positions}. The general principle is to have one row per flow, either a
 single flow from an origin location to a destination location, or an
 aggregated flow to a destination location. Flows are stored in one column of
 the data frame, while the other columns are used to identify origin and
 destination.
 
-If \code{with_position} is \code{FALSE} (default value), data frames are simple.
+If \code{with_positions} is \code{FALSE} (default value), data frames are simple.
 Depending on \code{flows}, the function extracts different data frames:
 \itemize{
-\item \code{"full"}: this is the default case for which the full flow matrix is extracted.
-The data frame has three variables:
+\item \code{"full"}: this is the default case for which the full flow matrix is
+extracted, with one row per pair of locations (including the flows of the
+locations to themselves in non bipartite models), in the order of the
+flow matrix (origins varying first). The data frame has three or five
+columns, as the data frame produced by \code{\link[=flows_df]{flows_df()}}:
 \itemize{
-\item \code{origin}: identifies the origin location by its index from 1 to the number
-of origin locations
-\item \code{destination}: identifies the destination location by its index from 1
-to the number of destination locations
-\item \code{flow}: the flow between the corresponding location
-It is recommend to use \code{\link[=flows_df]{flows_df()}} for more control over the extraction
-outside of simple graphical representations.
+\item \code{origin_idx}: identifies the origin location by its index from 1 to the
+number of origin locations
+\item \code{destination_idx}: identifies the destination location by its index
+from 1 to the number of destination locations
+\item \code{flow}: the flow between the corresponding locations
+\item \code{origin_name} and \code{destination_name}: the names of the origin and of
+the destination locations if \code{with_names} is \code{TRUE} (their indexes when
+the locations have no names)
 }
-\item \code{"destination"}: the data frame has only two or three columns:
+
+\code{\link[=flows_df]{flows_df()}} gives more control over the extraction outside of simple
+graphical representations.
+\item \code{"destination"}: the data frame has one row per destination location, in
+their order, and two or three columns:
 \itemize{
-\item \code{destination}: identifies the destination location by its index from 1
-to the number of destination locations
-\item \code{flow}: the incoming flows (see \code{\link[=destination_flow]{destination_flow()}})
+\item \code{destination_idx}: identifies the destination location by its index
+from 1 to the number of destination locations
+\item \code{destination}: the incoming flows (see \code{\link[=destination_flow]{destination_flow()}})
 \item \code{name}: the name of the destination location if \code{with_names} is \code{TRUE}
+(its index when the locations have no names)
 }
-\item \code{"attractiveness"}: the data frame has also two ot three columns,
-\code{destination} and \code{name} as in the previous case and \code{attractiveness} which
-contains the attractivenesses of the destinations (see \code{\link[=attractiveness]{attractiveness()}}).
+\item \code{"attractiveness"}: the data frame also has two or three columns,
+\code{destination_idx} and \code{name} as in the previous case and \code{attractiveness}
+which contains the attractivenesses of the destinations (see
+\code{\link[=attractiveness]{attractiveness()}}).
+\item \code{"nodal"}: the data frame has the same structure as for \code{"full"}, but
+only the nodal flows are kept, the other flows being set to zero. The nodal
+flows are the largest flows of the locations that are not terminals,
+according to Nystuen and Dacey's definition (see \code{\link[=nd_graph]{nd_graph()}} and
+\code{\link[=terminals]{terminals()}}). They are only defined for non bipartite models.
+\item \code{"main"}: the data frame has the same structure as for \code{"full"}, but
+only the main flows are kept, the other flows being set to zero. The main
+flows of an origin are its flows that are at least \code{1 - main_tolerance}
+times its largest flow (see \code{\link[=main_flows]{main_flows()}}), including the flow of a
+location to itself in non bipartite models. They are defined for all the
+models.
 }
 
 When the  \code{with_positions} parameter is \code{TRUE}, the location positions
 (\code{\link[=location_positions]{location_positions()}}) are used to produce more "geographically informed"
-extractions. Notice that if no positions are known for the locations, the use
-of \code{with_positions = TRUE} is an error. Depending on \code{flows} we have the
+extractions. Note that if no positions are known for the locations, using
+\code{with_positions = TRUE} is an error. Depending on \code{flows} we have the
 following representations:
 \itemize{
-\item \code{"full"}: this is the default case for which the full flow matrix is extracted.
-Positions for both origin and destination locations are needed. The data
-frame contains five columns:
+\item \code{"full"}: this is the default case for which the full flow matrix is
+extracted. Positions for both origin and destination locations are needed.
+The data frame contains the coordinates of the locations followed by the
+columns of the case without positions, in seven or nine columns:
 \itemize{
-\item the first two columns are used for the coordinates of the origin
-locations (see below for the names of the columns)
-\item \code{xend} and \code{yend} are used for the coordinates of the destination locations
-\item \code{flow} is used for the flows
-}
-\item \code{"destination"} and \code{"attractiveness"} produce both a data frame with three
-or four columns. As when \code{with_positions} is \code{FALSE}, one column is dedicated either
-to the incoming flows (\code{\link[=destination_flow]{destination_flow()}}) for \code{flows="destination"} (the
-name of the column is \code{destination}) or to the attractivenesses
-(\code{\link[=attractiveness]{attractiveness()}}), in which case its name is \code{attractiveness}. The other
-two columns are used for the positions of the destination locations. Their
-names are the names of the columns of the positions
-(\code{colnames(destination_location(object))}) or \code{"x"} and \code{"y"}, when such
-names are not specified. If \code{with_names} is \code{TRUE}, a \code{name} column is included
-and contains the names of the destination locations.
+\item the first two columns are the coordinates of the origin locations.
+Their names are the names of the columns of the positions
+(\code{colnames(origin_positions(model))}) or \code{"x"} and \code{"y"}, when such
+names are not specified
+\item \code{xend} and \code{yend} are the coordinates of the destination locations
+\item \code{origin_idx}, \code{destination_idx}, \code{flow} and, if \code{with_names} is \code{TRUE},
+\code{origin_name} and \code{destination_name}, as without positions
 }
 
-In the position based data frames, rows are excluded from the returned data
-frames when the flow they represent are small, i.e. when they are smaller
-than the \code{cut_off} value.
+The flows of the locations to themselves are kept (as zero length
+segments) in non bipartite models, while \code{\link[=autoplot.sim]{autoplot.sim()}} does not draw
+them.
+\item \code{"nodal"} and \code{"main"}: the data frame has the same structure as for
+\code{"full"}, but contains only the nodal or main flows (see above). As the
+other flows are zero, they are excluded by the \code{cut_off}. The main flows of
+the locations to themselves are kept (as zero length segments), as for
+\code{"full"}.
+\item \code{"destination"} and \code{"attractiveness"} both produce a data frame with four
+or five columns: the first two columns are the coordinates of the
+destination locations, named after the columns of their positions
+(\code{colnames(destination_positions(model))}) or \code{"x"} and \code{"y"}, when such
+names are not specified, followed by the columns of the case without
+positions: \code{destination_idx}, the values (\code{destination} for the incoming
+flows, \code{attractiveness} for the attractivenesses) and, if \code{with_names} is
+\code{TRUE}, \code{name}.
+}
+
+In the position-based data frames, rows are excluded from the returned data
+frames when the flows they represent are small, i.e. when they are smaller
+than the \code{cut_off} value. All the data frames have plain row names (from 1
+to the number of rows), with and without positions: the locations are
+identified by \code{origin_idx} and \code{destination_idx}.
+
+When \code{with_variables} is \code{TRUE}, the variables of the locations (see
+\code{\link[=location_variables]{location_variables()}}) are added as the last columns of the data frame,
+named after the variables prefixed by \code{origin_} or \code{destination_}: for
+\code{"full"}, \code{"nodal"} and \code{"main"}, the variables of the origin and of the
+destination of each flow (e.g. \code{origin_region} and \code{destination_region} for a
+\code{region} variable), for \code{"destination"} and \code{"attractiveness"}, the variables
+of the destination (e.g. \code{destination_region}). The function aborts when the
+locations have no variables (for the individual flows, when neither the
+origins nor the destinations have variables), and when the column of a
+variable would replace another column, for instance a \code{name} variable with
+\code{with_names = TRUE} for \code{"full"} (\code{origin_name} and \code{destination_name}), or
+an \code{idx} variable (\code{origin_idx} and \code{destination_idx}).
 }
 \examples{
 \dontshow{if (requireNamespace("ggplot2", quietly = TRUE)) withAutoprint(\{ # examplesIf}
@@ -131,8 +195,24 @@ ggplot2::fortify(flows,
   with_names = TRUE
 )
 ggplot2::fortify(flows, with_positions = TRUE, cut_off = 0.1)
+ggplot2::fortify(flows,
+  with_positions = TRUE, with_names = TRUE,
+  cut_off = 0.1
+)
+## variables
+destination_variables(flows) <- data.frame(
+  group = rep(c("a", "b"), each = 5),
+  size = 1:10
+)
+ggplot2::fortify(flows, flows = "destination", with_variables = TRUE)
+ggplot2::fortify(flows, with_variables = TRUE)
+## main flows
+ggplot2::fortify(flows, flows = "main", with_positions = TRUE)
 \dontshow{\}) # examplesIf}
 }
 \seealso{
-\code{\link[=autoplot.sim]{autoplot.sim()}}, \code{\link[=flows_df]{flows_df()}}
+\code{\link[=autoplot.sim]{autoplot.sim()}}, \code{\link[=flows_df]{flows_df()}}, \code{\link[=fortify.sim_list]{fortify.sim_list()}},
+\code{\link[=nd_graph]{nd_graph()}}, \code{\link[=main_flows]{main_flows()}}, \code{\link[=location_variables]{location_variables()}}, and
+\code{vignette("graphics")} for an overview of the graphical
+representations of the package and of the data behind them
 }

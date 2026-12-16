@@ -9,7 +9,8 @@ A \code{data.frame} with 101 rows and 3 columns
 \describe{
 \item{department}{The code of the department in the official geographical
 code of 2025 (OGC)}
-\item{region}{The code of the region of the city in the OGC (see \link{french_regions})}
+\item{region}{The code of the region of the department in the OGC (see
+\link{french_regions})}
 \item{name}{The name of the department}
 }
 }
@@ -25,7 +26,7 @@ french_departments
 This data set contains the list of all French departments. It can be joined
 with the \link{french_regions} or the \link{french_cities} data set. The data set was
 extracted from the INSEE open data in November 2025. These data are
-distributed under the \href{https://www.etalab.gouv.fr/wp-content/uploads/2014/05/Open_Licence.pdf}{French "Open Licence"}.
+distributed under the \href{https://www.data.gouv.fr/pages/legal/licences/etalab-2-0}{French "Open Licence"}.
 }
 \seealso{
 \link{french_cities} and \link{french_regions}

@@ -1,35 +1,49 @@
 Package: blvim
 Title: Boltzmann–Lotka–Volterra Interaction Model
-Version: 0.1.1
+Version: 0.2.0
 Authors@R: 
-    person(given = "Fabrice", 
+    c(person(given = "Fabrice", 
            family = "Rossi", 
            role = c("aut", "cre", "cph"),
            email = "Fabrice.Rossi@apiacoa.org", 
-           comment = c(ORCID = "0000-0003-4638-1286"))
-Description: Estimates Boltzmann–Lotka–Volterra (BLV) interaction model 
+           comment = c(ORCID = "0000-0003-4638-1286")),
+      person(given = "Cyprien",
+             family = "Gout",
+             role = "ctb",
+             email = "cyprien.gout@gmail.com"))
+Description: Estimates Boltzmann–Lotka–Volterra (BLV) interaction model
     efficiently. Enables programmatic and graphical exploration of the solution
-    space of BLV models when parameters are varied. See Wilson, A. (2008) 
-    <dx.doi.org/10.1098/rsif.2007.1288>.
+    space of BLV models when parameters are varied. See Wilson, A. (2008)
+    <doi:10.1098/rsif.2007.1288>. Equilibria are computed as maxima of the
+    potential introduced by Osawa, Akamatsu and Kogure (2025)
+    <doi:10.48550/arXiv.2011.06778>, by a projected gradient ascent, or by
+    sequential quadratic programming or a Newton method when the potential is
+    concave, with multiple starting points, convergence diagnostics and a
+    stability analysis of the equilibria.
 License: GPL (>= 3)
 Encoding: UTF-8
-RoxygenNote: 7.3.3
+Language: en-GB
 LinkingTo: Rcpp, RcppArmadillo
-Imports: cli, collapse, Rcpp, rlang, stats
-Suggests: callr, covr, dplyr, ggplot2, ggrepel, knitr, pkgload,
-        rmarkdown, sf, sloop, testthat (>= 3.0.0), vctrs, vdiffr, withr
+Imports: cli, collapse, grid, lifecycle, parallel, Rcpp, rlang, stats,
+        tidyselect (>= 1.2.0)
+Suggests: callr, covr, dplyr, future, future.apply, ggplot2, ggrepel,
+        knitr, parallelly, pkgload, progressr, RhpcBLASctl, rmarkdown,
+        rnaturalearth, rnaturalearthdata, scales (>= 1.3.0), sf, sloop,
+        testthat (>= 3.0.0), vctrs, vdiffr, withr
 Config/testthat/edition: 3
 Config/testthat/parallel: true
 URL: https://fabrice-rossi.github.io/blvim/
         https://fabrice-rossi.r-universe.dev/blvim
 BugReports: https://github.com/fabrice-rossi/blvim/issues
 VignetteBuilder: knitr
-Depends: R (>= 3.5)
+Depends: R (>= 4.1.0)
 LazyData: true
+Config/roxygen2/version: 8.1.0
 NeedsCompilation: yes
-Packaged: 2026-01-09 20:14:08 UTC; fabrice
+Packaged: 2026-12-16 09:19:25 UTC; fabrice
 Author: Fabrice Rossi [aut, cre, cph] (ORCID:
-    <https://orcid.org/0000-0003-4638-1286>)
+    <https://orcid.org/0000-0003-4638-1286>),
+  Cyprien Gout [ctb]
 Maintainer: Fabrice Rossi <Fabrice.Rossi@apiacoa.org>
 Repository: CRAN
-Date/Publication: 2026-01-14 18:00:13 UTC
+Date/Publication: 2026-12-16 13:20:09 UTC

@@ -7,9 +7,12 @@
 \method{fortify}{sim_list}(
   model,
   data,
-  flows = c("full", "destination", "attractiveness"),
+  flows = c("full", "destination", "attractiveness", "nodal", "main", "presence"),
   with_names = FALSE,
   normalisation = c("none", "origin", "full"),
+  with_variables = FALSE,
+  main_tolerance = 0.1,
+  presence_threshold = 0.05,
   ...
 )
 }
@@ -18,7 +21,8 @@
 
 \item{data}{not used}
 
-\item{flows}{\code{"full"} (default),  \code{"destination"} or \code{"attractiveness"}, see
+\item{flows}{\code{"full"} (default), \code{"destination"}, \code{"attractiveness"},
+\code{"nodal"} (non bipartite models only), \code{"main"} or \code{"presence"}, see
 details.}
 
 \item{with_names}{specifies whether the extracted data frame includes
@@ -30,7 +34,22 @@ normalised, either to sum to one for each origin location
 (\code{normalisation="origin"}) or to sum to one globally
 (\code{normalisation="full"}).}
 
-\item{...}{additional parameters, not used currently}
+\item{with_variables}{specifies whether the extracted data frame includes
+the variables of the locations (\code{FALSE} by default), see details.}
+
+\item{main_tolerance}{the relative tolerance of the main flows
+(\code{flows = "main"}), a single number in \eqn{[0, 1)} (0.1 by default), see
+\code{\link[=main_flows]{main_flows()}}. A warning is issued when it is given for another value
+of \code{flows}.}
+
+\item{presence_threshold}{the threshold of the present flows
+(\code{flows = "presence"}), a single number in \eqn{(0, 1]} (0.05 by
+default): a flow is present when it carries at least this share of the
+trips of its origin. A warning is issued when it is given for another
+value of \code{flows}.}
+
+\item{...}{not used, must be empty (an error is raised otherwise, e.g.
+for a misspelled argument name)}
 }
 \value{
 a data frame, see details
@@ -38,14 +57,14 @@ a data frame, see details
 \description{
 This function extracts from a collection of spatial interaction models
 (represented by a \code{sim_list}) a data frame in a long format, with one flow
-per row. This can be seen a collection oriented version of \code{\link[=fortify.sim]{fortify.sim()}}.
+per row. This can be seen as a collection-oriented version of \code{\link[=fortify.sim]{fortify.sim()}}.
 The resulting data frame is used by \code{\link[=autoplot.sim_list]{autoplot.sim_list()}} to produce summary
 graphics.
 }
 \details{
 The data frame produced by the method depends on the values of \code{flows} and to
 a lesser extent on the value of \code{with_names}. In all cases, the data frame
-has a \code{configuration} column that identify from which spatial interaction
+has a \code{configuration} column that identifies from which spatial interaction
 model the other values have been extracted: this is the index of the model in
 the original \code{sim_list}. Depending on \code{flows} we have the following
 representations:
@@ -58,31 +77,51 @@ columns:
 of origin locations
 \item \code{destination_idx}: identifies the destination location by its index from 1
 to the number of destination locations
-\item \code{flow}: the flow between the corresponding location. By default, flows
-are normalised by origin location (when \code{normalisation="origin"}): the total
-flows originating from each origin location is normalised to 1. If
-\code{normalisation="full"}, this normalisation is global: the sum of all flows in
-each model is normalised to 1. If \code{normalisation="none"} flows are not
-normalised.
+\item \code{flow}: the flow between the corresponding locations. By default
+(\code{normalisation="none"}), flows are not normalised. If
+\code{normalisation="origin"}, flows are normalised by origin location: the
+total flow originating from each origin location is normalised to 1. If
+\code{normalisation="full"}, this normalisation is global: the sum of all flows
+in each model is normalised to 1.
 \item \code{configuration}: the spatial interaction model index
 }
+\item if \code{flows="nodal"}, \code{flows="main"} or \code{flows="presence"}: the data
+frame has the same structure as for \code{flows="full"}, but only the nodal
+flows (see \code{\link[=nd_graph]{nd_graph()}}, non bipartite models only), the main flows (see
+\code{\link[=main_flows]{main_flows()}}, with the tolerance \code{main_tolerance}) or the present flows
+(the flows that carry at least \code{presence_threshold} of the trips of their
+origin) of each model are kept, the other flows being set to zero, as in
+\code{\link[=fortify.sim]{fortify.sim()}} for the first two. The flows are not normalised. The share
+of the models in which each flow is nodal, main or present, represented by
+\code{\link[=autoplot.sim_list]{autoplot.sim_list()}}, is the mean of \code{flow > 0} over the configurations
+(for models with positive productions), e.g. with
+\code{stats::aggregate(flow > 0 ~ origin_idx + destination_idx, data, mean)}.
 \item if \code{flows="destination"} or \code{flows="attractiveness"}, the data frame contains
 3 or 4 columns:
 \itemize{
-\item \code{destination}: identifies the destination location by its index from 1
-to the number of destination locations
-\item \code{flow} or \code{attractiveness} depending on the value of \code{"flows"}: this contains
-either the \code{\link[=destination_flow]{destination_flow()}} or the \code{\link[=attractiveness]{attractiveness()}} of the destination
-location
+\item \code{destination_idx}: identifies the destination location by its index
+from 1 to the number of destination locations
+\item \code{destination} or \code{attractiveness} depending on the value of \code{flows}:
+this contains either the incoming flow (\code{\link[=destination_flow]{destination_flow()}}) or the
+\code{\link[=attractiveness]{attractiveness()}} of the destination location, as in \code{\link[=fortify.sim]{fortify.sim()}}
 \item \code{configuration}: the spatial interaction model index
-\item \code{name}: the destination location names if \code{with_names=TRUE} (the column is
-not present if \code{with_names=FALSE})
+\item \code{name}: the destination location names if \code{with_names=TRUE} (their
+indexes when the locations have no names; the column is not present if
+\code{with_names=FALSE})
 }
 }
 
-The normalisation operated when \code{flows="full"} can improve the readability
+The normalisation applied when \code{flows="full"} can improve the readability
 of the graphical representation proposed in \code{\link[=autoplot.sim_list]{autoplot.sim_list()}} when the
 production constraints differ significantly from one origin location to another.
+
+When \code{with_variables} is \code{TRUE}, the variables of the locations (see
+\code{\link[=location_variables]{location_variables()}}) are added as the last columns of the data frame,
+as in \code{\link[=fortify.sim]{fortify.sim()}}: the variables of the origin and of the destination of
+each flow, prefixed by \code{origin_} and \code{destination_}, for \code{flows="full"},
+\code{flows="nodal"}, \code{flows="main"} and \code{flows="presence"}, the
+variables of the destination, prefixed by \code{destination_}, for
+\code{flows="destination"} and \code{flows="attractiveness"}.
 }
 \examples{
 \dontshow{if (requireNamespace("ggplot2", quietly = TRUE)) withAutoprint(\{ # examplesIf}
@@ -93,12 +132,20 @@ attractiveness <- c(2, rep(1, 9))
 flows_1 <- blvim(distances, production, 1.5, 1, attractiveness)
 flows_2 <- blvim(distances, production, 1.25, 2, attractiveness)
 all_flows <- sim_list(list(flows_1, flows_2))
-ggplot2::fortify(all_flows) ## somewhat similar to a row bind of sim_df results
+ggplot2::fortify(all_flows) ## somewhat similar to row-binding flows_df() results
 ggplot2::fortify(all_flows, flows = "destination")
 destination_names(all_flows) <- letters[1:10]
 ggplot2::fortify(all_flows, flows = "attractiveness", with_names = TRUE)
+destination_variables(all_flows) <- data.frame(group = rep(1:2, each = 5))
+ggplot2::fortify(all_flows, flows = "destination", with_variables = TRUE)
+## main flows of each model
+main <- ggplot2::fortify(all_flows, flows = "main")
+main[main$flow > 0, ]
 \dontshow{\}) # examplesIf}
 }
 \seealso{
-\code{\link[=autoplot.sim_list]{autoplot.sim_list()}}
+\code{\link[=autoplot.sim_list]{autoplot.sim_list()}}, \code{\link[=quantile.sim_list]{quantile.sim_list()}}, \code{\link[=fortify.sim]{fortify.sim()}},
+\code{\link[=nd_graph]{nd_graph()}}, \code{\link[=main_flows]{main_flows()}}, and
+\code{vignette("graphics")} for an overview of the graphical
+representations of the package and of the data behind them
 }

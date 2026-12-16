@@ -2,100 +2,561 @@
 % Please edit documentation in R/dynamic.R
 \name{blvim}
 \alias{blvim}
-\title{Compute an equilibrium solution of the Boltzmann-Lotka-Volterra model}
+\title{Compute an equilibrium solution of the Harris and Wilson model}
 \usage{
 blvim(
   costs,
   X,
   alpha,
   beta,
-  Z,
+  Z = NULL,
+  kappa = 1,
   bipartite = TRUE,
   origin_data = NULL,
   destination_data = NULL,
   epsilon = 0.01,
   iter_max = 50000,
-  conv_check = 100,
+  conv_check = lifecycle::deprecated(),
   precision = 1e-06,
-  quadratic = FALSE
+  algorithm = c("automatic", "gradient_z", "linear", "quadratic"),
+  control = blvim_gradient_control(),
+  keep_runs = FALSE,
+  search = c("independent", "local"),
+  greedy_control = blvim_greedy_control(),
+  active_tolerance = getOption("blvim.active_tolerance", 1e-05)
 )
 }
 \arguments{
-\item{costs}{a cost matrix}
+\item{costs}{A numeric cost matrix, with one row per origin and one column
+per destination, without missing values. Infinite costs are allowed (an
+origin does not reach a destination) but each origin must reach at least
+one destination.}
 
-\item{X}{a vector of production constraints}
+\item{X}{A numeric vector of positive production constraints, with one
+value per origin.}
 
-\item{alpha}{the return to scale parameter}
+\item{alpha}{A positive number, the return to scale parameter.}
 
-\item{beta}{the inverse cost scale parameter}
+\item{beta}{A positive number, the inverse cost scale parameter.}
 
-\item{Z}{a vector of initial destination attractivenesses}
+\item{Z}{Initial destination attractivenesses. This can be \code{NULL} for
+automatic single-point initialisation, a numeric vector with one value per
+destination, a numeric matrix with one starting point per row, or an
+object created by \code{\link[=blvim_initialise]{blvim_initialise()}}. The number of columns of a matrix
+must equal \code{ncol(costs)}. The values must be finite and non-negative,
+and not all zero in a starting point. For \eqn{\alpha<1}, the default
+algorithm uses only the first starting point (see the Default algorithm
+section of \code{\link[=blvim]{blvim()}}).}
 
-\item{bipartite}{when \code{TRUE} (default value), the origin and destination
-locations are considered to be distinct. When \code{FALSE}, a single set of
-locations plays the both roles. This has only consequences in functions
-specific to this latter case such as \code{\link[=terminals]{terminals()}}.}
+\item{kappa}{A strictly positive numeric vector of conversion factors
+between destination attractivenesses and incoming flows, with one value
+per destination, or a single value used for all destinations. The
+default \code{1} gives the standard balance equations without
+destination-specific conversion factors.}
+
+\item{bipartite}{A logical scalar. When \code{TRUE} (default value), the origin
+and destination locations are considered to be distinct. When \code{FALSE}, a
+single set of locations plays both roles: the cost matrix must be square,
+the origin and destination location data are identical (when only one
+of \code{origin_data} and \code{destination_data} is given, it is used for both;
+when both are given, they must be identical) and the
+functions specific to this case, such as \code{\link[=terminals]{terminals()}}, can be used. In
+\code{\link[=blvim]{blvim()}} and \code{\link[=grid_blvim]{grid_blvim()}}, it also changes the default starting point
+(see the Initialisation and multiple runs section of \code{\link[=blvim]{blvim()}}).}
 
 \item{origin_data}{\code{NULL} or a list of additional data about the origin
-locations (see details)}
+locations (see the Location data section).}
 
 \item{destination_data}{\code{NULL} or a list of additional data about the
-destination locations (see details)}
+destination locations (see the Location data section).}
 
-\item{epsilon}{the update intensity}
+\item{epsilon}{A positive numeric scalar giving the update intensity for
+the \code{"linear"} and \code{"quadratic"} algorithms. It is not used by the other
+algorithms.}
 
-\item{iter_max}{the maximal number of steps of the BLV dynamic}
+\item{iter_max}{A positive integer giving the maximum number of iterations
+for each run.}
 
-\item{conv_check}{number of iterations between to convergence test}
+\item{conv_check}{Deprecated. Convergence is now checked at each iteration
+and this argument is ignored.}
 
-\item{precision}{convergence threshold}
+\item{precision}{A positive numeric scalar giving the convergence
+tolerance, used by all the algorithms; see the Convergence section of
+\code{\link[=blvim]{blvim()}}.}
 
-\item{quadratic}{selects the update rule, see details.}
+\item{algorithm}{A character string selecting the equilibrium algorithm. It
+must be one of \code{"automatic"} (default), \code{"gradient_z"} (for
+\eqn{\alpha\geq 1}), \code{"linear"}, or \code{"quadratic"}; see the Default
+algorithm section of \code{\link[=blvim]{blvim()}} and the following ones.}
+
+\item{control}{A list of parameters for the algorithms, normally produced
+by \code{\link[=blvim_gradient_control]{blvim_gradient_control()}}. Only its \code{history} parameter is used by
+\code{"linear"}, \code{"quadratic"} and the methods of \code{"automatic"} for
+\eqn{\alpha\leq 1}.}
+
+\item{keep_runs}{A logical scalar controlling whether complete fitted models
+are retained when multiple starting points are used. If \code{FALSE}, only the
+selected model and the run summaries are retained. If \code{TRUE}, all fitted
+models are stored in a \code{sim_list}. This argument has no effect for a
+single starting point (unless \code{search = "local"}).}
+
+\item{search}{A character string: \code{"independent"} (default) to keep the
+best of the runs of the starting points, or \code{"local"} to improve it with
+a local search over the active destinations, for \eqn{\alpha>1} (see the
+Local search section).}
+
+\item{greedy_control}{The options of the local search, created by
+\code{\link[=blvim_greedy_control]{blvim_greedy_control()}} (only used with \code{search = "local"}).}
+
+\item{active_tolerance}{A positive number: a destination is active when its
+rescaled attractiveness is larger than \code{active_tolerance} (see
+\code{\link[=sim_active]{sim_active()}}). It is used for the number of active destinations of the
+iteration histories and of the runs and is stored in the model, as the
+default of the functions that analyse it. Defaults to the value of the
+\code{blvim.active_tolerance} option, or \code{1e-5} when the option is not set
+(see the Tolerance of the active destinations section of \code{\link[=sim_active]{sim_active()}}).}
 }
 \value{
-an object of class \code{sim}(and \code{sim_blvim}) for spatial interaction
-model that contains the matrix of flows between the origin and the
-destination locations as well as the final attractivenesses computed by the
-model.
+An object inheriting from \code{sim} and \code{sim_blvim}. It contains the
+equilibrium flow matrix, final destination attractivenesses, initial
+attractivenesses of the selected run, and convergence information.
+
+When multiple starting points are used (or with \code{search = "local"}), the
+returned object represents the run with the largest final potential.
+Summaries of all the runs (potential, convergence, number of active
+destinations, final configuration and, with \code{search = "local"}, the moves
+of the local search) are available through \code{\link[=sim_logs]{sim_logs()}}.
+
+If \code{keep_runs = TRUE}, the complete fitted models are additionally
+available through \code{\link[=sim_runs]{sim_runs()}}, in the same order as the runs.
+
+When the \code{history} parameter of \code{\link[=blvim_gradient_control]{blvim_gradient_control()}} is \code{TRUE}, the
+iteration history of the algorithm is available through
+\code{\link[=sim_history]{sim_history()}} for the returned model and, if \code{keep_runs = TRUE}, for
+each model returned by \code{\link[=sim_runs]{sim_runs()}}. It is not kept for the other runs.
 }
 \description{
-This function computes flows between origin locations and destination
-locations at an equilibrium solution of A. Wilson's Boltzmann-Lotka-Volterra
-(BLV) interaction model. The BLV dynamic model is initialised with the
-production constraints at the origin locations and the initial values of the
-the attractiveness of destination locations. Iterations update the
-attractivenesses according the received flows.
+\code{blvim()} computes equilibrium flows between origin and destination locations
+in the Harris and Wilson spatial interaction model. At equilibrium,
+destination attractivenesses satisfy
+\deqn{
+  \forall j,\quad
+  \kappa_j Z_j = \sum_{i=1}^{n} Y_{ij},
+}
+where \eqn{Y_{ij}} is the flow from origin \eqn{i} to destination \eqn{j},
+\eqn{Z_j} is the attractiveness of destination \eqn{j}, and
+\eqn{\kappa_j} converts attractiveness into incoming flow. Flows are
+computed using the production-constrained entropy-maximising model
+implemented by \code{\link[=static_blvim]{static_blvim()}}.
 }
 \details{
-In a step of the BLV model, flows are computed according to the production
-constrained entropy maximising model proposed by A. Wilson and implemented in
-\code{\link[=static_blvim]{static_blvim()}}. Then the flows received at a destination are computed as
-follows
+Several iterative algorithms are available. The default, \code{"automatic"},
+uses a projected gradient ascent of the potential for \eqn{\alpha>1}, a
+sequential quadratic programming method for \eqn{\alpha=1} and a Newton
+method for \eqn{\alpha<1}. The model can be run from a
+single initial attractiveness vector or from several starting points. In
+the latter case, the solution with the largest final potential is returned
+(see \code{\link[=sim_potential]{sim_potential()}}).
+\subsection{Initialisation and multiple runs}{
 
-\deqn{\forall j,\quad D_j=\sum_{i=1}^{n}Y_{ij},}
+Initial destination attractivenesses are specified through \code{Z}:
+\itemize{
+\item If \code{Z} is \code{NULL}, one starting point is constructed automatically.
+\item If \code{Z} is a numeric vector, the algorithm is run once from that vector.
+\item If \code{Z} is a numeric matrix, each row is used as an independent starting
+point (only the first row for \eqn{\alpha<1} with the default
+algorithm, see below).
+\item If \code{Z} is an object created by \code{\link[=blvim_initialise]{blvim_initialise()}}, its initialiser is
+evaluated using the model context. The resulting vector or matrix is then
+handled in the same way as an explicitly supplied \code{Z}.
+}
 
-for destination \eqn{j}. This enables updating the attractivenesses by making
-them closer to the received flows, i.e. trying to reduce \eqn{|D_j-Z_j|}.
+In the bipartite case, automatic initialisation uses the centre of mass of
+the weighted simplex:
 
-A. Wilson and co-authors proposed two different update strategies:
+\deqn{
+  Z_j^0 =
+  \frac{\sum_i X_i}{p\kappa_j},
+}
+
+where \eqn{p} is the number of destinations. In the non-bipartite case, it
+uses
+
+\deqn{
+  Z_j^0 = \frac{X_j}{\kappa_j}.
+}
+
+Automatic initialisation therefore produces a single run. Use a matrix or
+\code{\link[=blvim_initialise]{blvim_initialise()}} to perform multiple runs.
+
+For multiple runs, all starting points use the same model parameters,
+algorithm, convergence settings, and algorithm-specific controls. The final
+potential is evaluated for each run, and the run with the strictly largest
+potential is selected (see \code{\link[=sim_potential]{sim_potential()}}). If several runs have the same
+largest potential, the first is selected.
+
+Summaries of all runs are stored in the returned model and can be obtained
+with \code{\link[=sim_logs]{sim_logs()}}. If \code{keep_runs = TRUE}, the complete fitted models are
+retained and can be obtained with \code{\link[=sim_runs]{sim_runs()}}.
+}
+
+\subsection{Local search}{
+
+For \eqn{\alpha>1}, the potential has in general many local maxima, most
+often with different sets of active destinations (see
+\code{vignette("potential")}), and many starting points can be needed to reach
+the global maximum. With
+\code{search = "local"}, the best run of the starting points is improved by the
+local search of the greedy search of \code{\link[=grid_blvim]{grid_blvim()}}: the ascent is
+restarted from the current maximum modified by killing an active
+destination or by reactivating an inactive one, and the first move that
+increases the potential is accepted (or the best one, with the
+\code{improvement} option of \code{\link[=blvim_greedy_control]{blvim_greedy_control()}}). When no kill or
+reactivation improves the potential, swaps of an active and an inactive
+destination are tried. The search stops when no move improves the
+potential. Optionally (\code{random_restarts} option), it is followed by ascents
+from random starting points with about as many active destinations as the
+best maximum, and (\code{perturbation_restarts} option) by ascents from the best
+maximum with a few active destinations removed and a few inactive ones
+added at random, each improvement being followed by a new local search.
+
+The options of the search are set by \code{greedy_control} (see
+\code{\link[=blvim_greedy_control]{blvim_greedy_control()}}, which describes the moves and the order in which
+they are tried; its \code{neighbours} option is not used). The active and
+inactive destinations of the moves are defined by \code{active_tolerance}. When
+the possible moves of a kind are more numerous than the \code{max_trials}
+option, a part of them is drawn at random, as are the starting points of the
+random restarts and of the restarts around the maximum: the result can then
+depend on the state of the random number generator. The local search is also
+used with a single starting point. For \eqn{\alpha\leq 1}, the potential is
+concave and all its local maxima are global: the local search is skipped,
+with a message of class \code{blvim_local_search_skipped}, and \code{search = "local"}
+gives the same result as \code{search = "independent"}.
+
+The ascents of the local search are recorded as runs of the model:
+\code{\link[=sim_logs]{sim_logs()}} gives the runs of the starting points (in their order) followed
+by those of the local search, with the kind of \code{move} (\code{"start"},
+\code{"kill"}, \code{"activate"}, \code{"swap"}, \code{"random"} or \code{"perturbation"}), the
+\code{destinations} concerned (the number of active destinations of the
+starting point for \code{"random"}, the removed and added destinations for
+\code{"perturbation"}) and whether the move was \code{accepted}, and
+\code{keep_runs = TRUE} keeps the corresponding models.
+}
+
+\subsection{Default algorithm}{
+
+The equilibria are the critical points of the potential function on the
+simplex (see \code{\link[=sim_potential]{sim_potential()}}), and the stable equilibria are its local
+maxima (see \code{\link[=sim_stability]{sim_stability()}}): the algorithms search for a local maximum.
+The default \code{"automatic"} algorithm selects its method according to
+\eqn{\alpha}:
+\itemize{
+\item for \eqn{\alpha>1}, it maximises the potential with a projected
+gradient ascent, reported as \code{"gradient"} by \code{\link[=sim_diagnostic]{sim_diagnostic()}} (see
+below);
+\item for \eqn{\alpha=1}, the potential is concave: all its local maxima are
+global, and the maximum is unique unless the columns of the matrix of
+the \eqn{\exp(-\beta c_{ij})} are linearly dependent (for instance when
+two destinations have the same costs). Some attractivenesses are often
+zero at the maximum. The algorithm maximises the potential with a
+sequential quadratic programming method, reported as \code{"sqp"} by
+\code{\link[=sim_diagnostic]{sim_diagnostic()}} (see below);
+\item for \eqn{\alpha<1}, the potential is strictly concave: it has a unique
+maximum, at which all the attractivenesses are positive (but some can be
+astronomically small). The algorithm solves the equilibrium equations
+with a Newton method, reported as \code{"newton"} by \code{\link[=sim_diagnostic]{sim_diagnostic()}} (see
+below).
+}
+
+For \eqn{\alpha\leq 1}, as the maximum of the potential does not depend
+on the starting point, only the first of multiple starting points is used,
+with a message of class \code{blvim_single_start}: \code{\link[=sim_logs]{sim_logs()}} reports a single
+run. When \code{Z} is created by \code{\link[=blvim_initialise]{blvim_initialise()}}, all its starting points
+are still generated, so that the random numbers drawn do not depend on
+\eqn{\alpha}.
+
+These methods work with rescaled variables
+\eqn{U_j = \kappa_j Z_j / \sum_{i=1}^{n} X_i} satisfying
+
+\deqn{
+  \sum_{j=1}^{p} U_j = 1.
+}
+
+As the flows depend only on the ratios of the attractivenesses, a starting
+point can be given at any scale: it is multiplied by a constant to satisfy
+this constraint, its zero attractivenesses staying zero (a starting point
+with negative values or with only zeros is instead projected onto the
+simplex).
+}
+
+\subsection{Gradient algorithms}{
+
+The projected gradient ascent of \code{"automatic"} (for \eqn{\alpha>1})
+and the \code{"gradient_z"} algorithm differ only by the geometry used for the
+gradient steps. The former uses the Euclidean geometry of the \eqn{U_j}.
+The \code{"gradient_z"} algorithm uses the Euclidean geometry of the
+attractivenesses \eqn{Z_j}, which amounts to preconditioning the gradient in
+\eqn{U_j} by \eqn{\kappa_j^2}. The preconditioner is rescaled to a unit mean
+so that \code{rho_init} (see \code{\link[=blvim_gradient_control]{blvim_gradient_control()}}) has a similar meaning for
+both algorithms. When all the \eqn{\kappa_j} are equal, the two algorithms
+are identical (up to rounding errors). Otherwise, as the potential is not
+concave in general, they can converge to different local maxima from the
+same starting point. They can also converge to solutions different from
+those obtained with the \code{"linear"} and \code{"quadratic"} algorithms. The
+\code{"gradient_z"} algorithm requires \eqn{\alpha\geq 1}: for
+\eqn{\alpha<1}, the gradient of the potential is infinite when an
+attractiveness vanishes.
+
+An arbitrary diagonal preconditioner can be specified with the
+\code{preconditioner} parameter of \code{\link[=blvim_gradient_control]{blvim_gradient_control()}}. It multiplies the
+gradient with respect to the variables of the algorithm, \eqn{U_j} for
+\code{"automatic"} and \eqn{Z_j} for \code{"gradient_z"}. For instance,
+\code{"automatic"} with a preconditioner equal to \eqn{\kappa_j^2} is
+equivalent to \code{"gradient_z"} without preconditioner (for
+\eqn{\alpha\geq 1}).
+
+Both gradient algorithms use projected ascent with a backtracking line
+search and an Armijo sufficient-increase condition. They stop at convergence
+(see below), after \code{iter_max} iterations, when the steps become negligible
+(status \code{"stalled"}) or when the line search fails. The \code{epsilon} argument
+is not used. Line-search and other internal parameters can be modified
+through \code{control}; see \code{\link[=blvim_gradient_control]{blvim_gradient_control()}}.
+}
+
+\subsection{Sequential quadratic programming method}{
+
+For \eqn{\alpha=1}, the potential is, up to a constant,
+
+\deqn{
+  \sum_{i=1}^{n} X_i \log \sum_{j=1}^{p} W_{ij} U_j - \sum_{i=1}^{n} X_i
+  \sum_{j=1}^{p} U_j,
+  \qquad
+  W_{ij} = \frac{\exp(-\beta c_{ij})}{\kappa_j},
+}
+
+a concave function whose maximum over the \eqn{U_j\geq 0} is on the
+simplex: maximising it is the estimation of the proportions of a mixture
+with known components, for which the \code{"linear"} update with
+\eqn{\epsilon=1} is the EM algorithm. The convergence of the latter, as of
+the gradient ascent, is slow when some attractivenesses vanish at the
+maximum and when the maximum is ill-conditioned (destinations whose rows of
+\eqn{W} are nearly proportional, or inactive destinations close to their
+activation). The \code{"automatic"} algorithm uses instead a sequential
+quadratic programming method, as in Kim et al. (2020): each iteration
+maximises the quadratic approximation of the potential subject to
+\eqn{U_j\geq 0} with an active set method, then performs a backtracking
+line search towards the solution and rescales the \eqn{U_j} onto the
+simplex. When the line search fails, the algorithm takes instead the
+fixed-point step \eqn{U_j \leftarrow D_j / \sum_i X_i}. The method
+converges in a few iterations, each one costing \eqn{O(np^2 + p^3)}
+operations. Unlike the gradient ascent and the BLV algorithms, it can
+activate a destination whose starting attractiveness is zero. A destination
+that no origin can reach (infinite costs) receives no flow: its
+attractiveness is zero at the maximum. The iterations stop at convergence,
+after \code{iter_max} iterations or when the steps become negligible (status
+\code{"stalled"}). The \code{epsilon} argument and the line-search parameters of
+\code{\link[=blvim_gradient_control]{blvim_gradient_control()}} are not used.
+}
+
+\subsection{Newton method}{
+
+For \eqn{\alpha<1}, the \code{"automatic"} algorithm solves the equilibrium
+equations \eqn{\kappa_j Z_j = D_j} (see below for \eqn{D_j}) in the
+logarithms of the rescaled attractivenesses, \eqn{v_j=\log U_j}, which
+represent accurately the astronomically small values:
+
+\deqn{
+  F_j(v) = \log\frac{U_j\sum_{i=1}^{n} X_i}{D_j} = 0.
+}
+
+The eigenvalues of the Jacobian matrix of \eqn{F} are between
+\eqn{1-\alpha} and 1. The Newton steps are combined with a backtracking
+line search on the norm of \eqn{F}. When the line search fails, the
+algorithm takes instead the fixed-point step
+\eqn{U_j \leftarrow D_j / \sum_i X_i}, i.e. the \code{"linear"} update with
+\eqn{\epsilon=1}, which increases the potential. The method converges in
+a few iterations, more when \eqn{\alpha} is very close to one. A
+starting point with zero attractivenesses is first moved slightly into the
+interior of the simplex. A destination that no origin can reach (infinite
+costs) receives no flow: its attractiveness is zero at the equilibrium and
+the method solves the equations of the other destinations. The iterations
+stop at convergence, after \code{iter_max} iterations or when the steps become
+negligible (status \code{"stalled"}). The \code{epsilon} argument and the line-search
+parameters of \code{\link[=blvim_gradient_control]{blvim_gradient_control()}} are not used.
+}
+
+\subsection{Boltzmann-Lotka-Volterra algorithms}{
+
+The \code{"linear"} and \code{"quadratic"} algorithms are the historical
+Boltzmann-Lotka-Volterra (BLV) dynamics. At each iteration, flows are
+computed with \code{\link[=static_blvim]{static_blvim()}}. The total flow received by destination
+\eqn{j} is
+
+\deqn{
+  D_j = \sum_{i=1}^{n} Y_{ij}.
+}
+
+Attractivenesses are then updated to bring \eqn{\kappa_j Z_j} closer to
+\eqn{D_j}:
 \enumerate{
-\item The original model proposed in Harris & Wilson (1978) updates the
-\eqn{Z_j} as follows \deqn{Z_j^{t+1} = Z_j^{t} + \epsilon (D^{t}_j-Z^{t}_j)}
-\item In Wilson (2008), the update is given by \deqn{Z_j^{t+1} = Z_j^{t} +
-\epsilon (D^{t}_j-Z^{t}_j)Z^{t}_j}
+\item \code{"linear"} uses the original update rule proposed by Harris and Wilson
+(1978):
+
+\deqn{
+     Z_j^{t+1}
+     =
+     Z_j^t
+     +
+     \epsilon
+     \left(
+       \frac{D_j^t}{\kappa_j} - Z_j^t
+     \right).
+   }
+\item \code{"quadratic"} uses the update rule proposed by Wilson (2008):
+
+\deqn{
+     Z_j^{t+1}
+     =
+     Z_j^t
+     +
+     \epsilon
+     \left(
+       \frac{D_j^t}{\kappa_j} - Z_j^t
+     \right) Z_j^t.
+   }
 }
 
-In both cases, \eqn{\epsilon} is given by the \code{epsilon} parameter. It should
-be smaller than 1. The first update is used when the \code{quadratic} parameter is
-\code{FALSE} which is the default value. The second update is used when
-\code{quadratic} is \code{TRUE}.
+For both algorithms, \eqn{\epsilon} is specified by \code{epsilon} and should
+generally be smaller than one. These updates are gradient steps on the
+potential with a fixed step and no line search. They converge linearly at
+best, and slowly when a destination vanishes (especially with the quadratic
+rule), when \eqn{\alpha} is close to one or when the parameters are close
+to a bifurcation. They are kept for historical reasons: the \code{"automatic"}
+algorithm is much faster and more reliable.
 
-Updates are performed until convergence or for a maximum of \code{iter_max}
-iterations. Convergence is checked every \code{conv_check} iterations. The
-algorithm is considered to have converged if \deqn{\|Z^{t+1}-Z^t\|<\delta
-(\|Z^{t+1}\|+\delta),} where \eqn{\delta} is given by the \code{precision}
-parameter.
+For \eqn{\alpha<1}, near the equilibrium, the \code{"linear"} update multiplies
+the distance to the equilibrium by about \eqn{1+\epsilon m} at each
+iteration, where \eqn{m\leq\alpha-1} is the stability margin of the
+equilibrium (see \code{\link[=sim_stability]{sim_stability()}}): it needs up to about
+\eqn{\log\delta/\log(1-\epsilon(1-\alpha))} iterations (where
+\eqn{\delta} is \code{precision}), more than 100,000 for \eqn{\alpha=0.99}
+with the default values of \code{epsilon} and \code{precision}, and fewer with a short
+range of interaction. The \code{"quadratic"} update is much slower when some
+attractivenesses are small, as is common for \eqn{\alpha} close to one.
+For \eqn{\alpha=1}, the convergence of both algorithms can be arbitrarily
+slow, and the \code{"linear"} algorithm is also slow for \eqn{\alpha} slightly
+above one, where the destinations that vanish at the equilibrium first
+decay very slowly (the same estimate with \eqn{|1-\alpha|} is then a
+heuristic, not a bound; see \code{vignette("potential")} for the details). When
+\eqn{|1-\alpha|<0.1}, \code{blvim()} warns if the estimated number of
+iterations is larger than \code{iter_max}, and always for
+\eqn{\alpha=1}: with the \code{"linear"} update for \eqn{\alpha} on both sides
+of one, with the \code{"quadratic"} update only for \eqn{\alpha\leq 1}.
+
+For \eqn{\alpha<1}, a destination whose attractiveness is zero keeps a
+zero attractiveness with both update rules, while the equilibrium has
+positive attractivenesses only. Started on a face of the simplex, the
+algorithms stop immediately with the status \code{"stuck on a face"}.
+
+The convergence rate of the BLV algorithms is estimated from the evolution
+of the convergence criterion over windows of 100 iterations. When it shows
+that the precision cannot be reached within the remaining iterations, the
+algorithm stops early with the status \code{"slow convergence"}. The estimated
+rate is reported by \code{\link[=sim_diagnostic]{sim_diagnostic()}}: a value close to one denotes a slow
+convergence.
 }
+
+\subsection{Convergence}{
+
+All the algorithms use the same convergence criterion, the duality gap of
+the maximisation of the potential, evaluated at the rescaled
+attractivenesses \eqn{U_j = \kappa_j Z_j / \sum_k \kappa_k Z_k}:
+
+\deqn{
+  \gamma = \max_j g_j - \sum_{j=1}^{p} g_j U_j,
+  \qquad
+  g_j = \frac{D_j}{U_j}.
+}
+
+As \eqn{\sum_j g_j U_j = \sum_i X_i}, \eqn{\gamma / \sum_i X_i} is the
+largest relative excess \eqn{D_j / (\kappa_j Z_j) - 1} of the flow received
+by a destination over its attractiveness, up to a normalisation of the
+attractivenesses. It vanishes exactly at the equilibria, including those
+with vanishing destinations (for \eqn{\alpha<1}, \eqn{g_j} is infinite
+when \eqn{U_j=0}, and so is \eqn{\gamma}). An algorithm has converged
+when
+
+\deqn{
+  \gamma \leq \delta\,s,
+  \qquad
+  s = \max\left(\sum_i X_i, \max_j |g_j|\right),
+}
+
+where \eqn{\delta} is specified by \code{precision}. As \eqn{\gamma} and
+\eqn{s} are proportional to \eqn{\sum_i X_i}, the test does not depend
+on the scale of the productions: near an equilibrium, it requires the
+largest relative excess to be smaller than about \eqn{\delta}. For \eqn{\alpha=1}, as
+the potential is concave, \eqn{\gamma} bounds the distance between the
+potential of the result and the maximum potential: a converged result is a
+certified global maximum. The gap bounds the potential, not the
+attractivenesses: when the potential is almost flat between the maximum and
+a point where a destination that vanishes at the maximum keeps a small
+attractiveness, this point can reach the precision. The sequential
+quadratic programming method used by \code{"automatic"} for \eqn{\alpha=1}
+therefore also requires the solution of its next quadratic subproblem to
+keep the active destinations of the current point (see \code{\link[=sim_active]{sim_active()}}),
+and takes its step otherwise. As the iterates of the
+\code{"quadratic"} algorithm do not satisfy the constraint
+\eqn{\sum_j \kappa_j Z_j = \sum_i X_i}, this algorithm also requires its
+relative residual,
+\eqn{|\sum_j \kappa_j Z_j - \sum_i X_i|/\sum_i X_i}, to be smaller than
+\eqn{\delta}. See
+\code{vignette("potential")} for details. The stopping status, the final gap and
+the number of evaluations are reported by \code{\link[=sim_diagnostic]{sim_diagnostic()}} and, for
+multiple runs, by \code{\link[=sim_logs]{sim_logs()}}.
+
+The gradient algorithms reach the default \code{precision} in usual cases, but
+values below about \code{1e-8} are often out of reach in double precision: the
+runs then stop with the status \code{"stalled"} and are reported as not
+converged, after a number of iterations that depends on the rounding
+errors, and thus on the platform.
+}
+}
+\section{Threads}{
+
+
+For the models with less than 500 destinations, the linear algebra library
+uses a single thread during the calculation, which is faster with a
+multi-threaded BLAS. This is set by the \code{blvim.threads} option (see the
+package options in \link{blvim-package}).
+}
+
+\section{Parallel computation}{
+
+
+With several starting points, the runs are spread over the workers of the
+plan set with \code{\link[future:plan]{future::plan()}}, when the \pkg{future.apply} package is
+installed and the plan has several workers, for instance:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{future::plan(future::multisession, workers = 4)
+model <- blvim(costs, X, alpha, beta, blvim_initialise(n = 100))
+future::plan(future::sequential)
+}\if{html}{\out{</div>}}
+
+The starting points generated by \code{\link[=blvim_initialise]{blvim_initialise()}} (or by a function)
+are drawn in the main process, before the runs, so that the result does
+not depend on the plan. With \code{search = "local"}, the runs of the starting
+points are computed in parallel, then the local search from the best of
+them, in the main process: its random numbers (some of the candidate
+moves and the restarts) come from its own random stream, created before
+the runs, so that the result does not depend on the plan either.
+
+The section "Parallel computation" of \link{blvim-package} describes what
+holds for all the parallel calculations of the package: the threads of the
+workers, the calls of \code{blvim()} by the workers of another parallel
+calculation and the workers on other machines.
+}
+
 \section{Location data}{
 While models in this package do not use location data beyond \code{X} and \code{Z},
 additional data can be stored and used when analysing spatial interaction
@@ -104,7 +565,7 @@ models.
 
 Spatial interaction models can store names for origin and destination
 locations, using \code{\link[=origin_names<-]{origin_names<-()}} and \code{\link[=destination_names<-]{destination_names<-()}}. Names
-are taken by default from names of the cost matrix \code{costs}. More precisely,
+are taken by default from the names of the cost matrix \code{costs}. More precisely,
 \code{rownames(costs)} is used for origin location names and \code{colnames(costs)} for
 destination location names.
 }
@@ -116,12 +577,20 @@ destination locations, using \code{\link[=origin_positions<-]{origin_positions<-
 \code{\link[=destination_positions<-]{destination_positions<-()}}.
 }
 
+\subsection{Origin and destination location variables}{
+
+Spatial interaction models can store any other data about the origin and
+destination locations (e.g. their population or their region) as data
+frames with one row per location, using \code{\link[=origin_variables<-]{origin_variables<-()}} and
+\code{\link[=destination_variables<-]{destination_variables<-()}}.
+}
+
 \subsection{Specifying location data}{
 
 In addition to the functions mentioned above, location data can be specified
 directly using the \code{origin_data} and \code{destination_data} parameters. Data are
-given by a list whose components are not interpreted excepted the following
-ones:
+given by a list whose components are not interpreted except for the
+following ones:
 \itemize{
 \item \code{names} is used to specify location names and its content has to follow
 the restrictions documented in \code{\link[=origin_names<-]{origin_names<-()}} and
@@ -129,30 +598,123 @@ the restrictions documented in \code{\link[=origin_names<-]{origin_names<-()}} a
 \item \code{positions} is used to specify location positions and its content has
 to follow the restrictions documented in \code{\link[=origin_positions<-]{origin_positions<-()}} and
 \code{\link[=destination_positions<-]{destination_positions<-()}}
+\item \code{variables} is used to specify location variables and its content has
+to follow the restrictions documented in \code{\link[=origin_variables<-]{origin_variables<-()}} and
+\code{\link[=destination_variables<-]{destination_variables<-()}}
 }
+
+The location data are checked before any calculation. When \code{bipartite} is
+\code{FALSE}, a single set of locations plays both roles: the data given in one
+of \code{origin_data} and \code{destination_data} are used for both, the other being
+left to \code{NULL}.
 }
 }
 
 \examples{
-distances <- french_cities_distances[1:10, 1:10] / 1000 ## convert to km
+distances <- french_cities_distances[1:10, 1:10] / 1000
 production <- rep(1, 10)
 attractiveness <- log(french_cities$area[1:10])
-## rescale to production
+
+# Rescale attractivenesses to total production
 attractiveness <- attractiveness / sum(attractiveness) * sum(production)
-flows <- blvim(distances, production, 1.5, 1 / 250, attractiveness)
-flows
+
+# Default algorithm: gradient ascent on the potential for alpha > 1
+gradient_flows <- blvim(
+  distances, production, 1.5, 1 / 250, attractiveness
+)
+gradient_flows
+
+# sequential quadratic programming for alpha = 1
+sqp_flows <- blvim(
+  distances, production, 1, 1 / 250, attractiveness
+)
+sim_diagnostic(sqp_flows)
+
+# and Newton method for alpha < 1
+newton_flows <- blvim(
+  distances, production, 0.8, 1 / 250, attractiveness
+)
+sim_diagnostic(newton_flows)
+
+# Gradient ascent using the geometry of the attractivenesses
+z_gradient_flows <- blvim(
+  distances, production, 1.5, 1 / 250, attractiveness,
+  algorithm = "gradient_z"
+)
+
+# Original Harris-Wilson update rule
+linear_flows <- blvim(
+  distances, production, 1.5, 1 / 250, attractiveness,
+  algorithm = "linear"
+)
+sim_diagnostic(linear_flows)
+
+# Wilson's quadratic update rule
+quadratic_flows <- blvim(
+  distances, production, 1.5, 1 / 250, attractiveness,
+  algorithm = "quadratic"
+)
+
+# Automatic single-point initialisation
+automatic_flows <- blvim(
+  distances, production, 1.5, 1 / 250
+)
+
+# Multiple explicitly supplied starting points
+starts <- rbind(
+  attractiveness,
+  c(rep(0, 5), rep(sum(production) / 5, 5))
+)
+multistart_flows <- blvim(
+  distances, production, 1.5, 1 / 250,
+  Z = starts,
+  keep_runs = TRUE
+)
+
+# Generate starting points when the model context is known
+generated_flows <- blvim(
+  distances, production, 1.5, 1 / 250,
+  Z = blvim_initialise(n = 20, face_fraction = 0.5)
+)
+
+# Local search from the maximum reached from attractiveness (some
+# candidate moves can be drawn at random)
+set.seed(1)
+local_flows <- blvim(
+  distances, production, 1.5, 1 / 250, attractiveness,
+  search = "local"
+)
+c(sim_potential(gradient_flows), sim_potential(local_flows))
+logs <- sim_logs(local_flows)
+table(logs$move)
+logs[logs$accepted, c("potential", "move", "destinations")]
+
 }
 \references{
-Harris, B., & Wilson, A. G. (1978). "Equilibrium Values and
-Dynamics of Attractiveness Terms in Production-Constrained
-Spatial-Interaction Models", Environment and Planning A: Economy and Space,
-10(4), 371-388. \doi{10.1068/a100371}
+Harris, B., & Wilson, A. G. (1978). "Equilibrium Values and Dynamics of
+Attractiveness Terms in Production-Constrained Spatial-Interaction Models",
+Environment and Planning A: Economy and Space, 10(4), 371-388.
+\doi{10.1068/a100371}
 
-Wilson, A. (2008), "Boltzmann, Lotka and Volterra and spatial structural
-evolution: an integrated methodology for some dynamical systems", J. R.
-Soc. Interface.5865-871 \doi{10.1098/rsif.2007.1288}
+Wilson, A. (2008). "Boltzmann, Lotka and Volterra and spatial structural
+evolution: an integrated methodology for some dynamical systems",
+Journal of the Royal Society Interface, 5, 865-871.
+\doi{10.1098/rsif.2007.1288}
+
+Osawa, M., Akamatsu, T., & Kogure, Y. (2025). "Most likely retail
+agglomeration patterns: Potential maximization and stochastic stability of
+spatial equilibria". \url{https://arxiv.org/abs/2011.06778v2}
+
+Kim, Y., Carbonetto, P., Stephens, M., & Anitescu, M. (2020). "A Fast
+Algorithm for Maximum Likelihood Estimation of Mixture Proportions Using
+Sequential Quadratic Programming", Journal of Computational and Graphical
+Statistics, 29(2), 261-273. \doi{10.1080/10618600.2019.1689985}
 }
 \seealso{
-\code{\link[=grid_blvim]{grid_blvim()}} for systematic exploration of parameter influence,
-\code{\link[=static_blvim]{static_blvim()}} for the static model.
+\code{\link[=static_blvim]{static_blvim()}} for the underlying production-constrained interaction
+model, \code{\link[=blvim_initialise]{blvim_initialise()}} for generated starting points,
+\code{\link[=blvim_gradient_control]{blvim_gradient_control()}} for gradient and line-search parameters,
+\code{\link[=sim_potential]{sim_potential()}} for the potential function, and \code{\link[=grid_blvim]{grid_blvim()}} for
+systematic exploration of parameter values. Multiple-run summaries and
+fitted models can be obtained with \code{\link[=sim_logs]{sim_logs()}} and \code{\link[=sim_runs]{sim_runs()}}.
 }

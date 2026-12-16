@@ -15,7 +15,7 @@ test_that("diversity computes what is expected", {
   D <- destination_flow(model)
   D <- D / sum(D)
   ## Shannon
-  expect_equal(-sum(D * log(D)), log(diversity(model)))
+  expect_equal(-sum(D[D > 0] * log(D[D > 0])), log(diversity(model)))
   ## Some Rényi
   orders <- c(0.5, 1.5, 3)
   for (gamma in orders) {
@@ -25,11 +25,12 @@ test_that("diversity computes what is expected", {
   }
   ## special Rényi
   ## Shannon
-  expect_equal(-sum(D * log(D)), log(diversity(model, "renyi", order = 1)))
+  expect_equal(-sum(D[D > 0] * log(D[D > 0])), log(diversity(model, "renyi", order = 1)))
   ## min
   expect_equal(-log(max(D)), log(diversity(model, "renyi", order = Inf)))
-  ## max
-  expect_equal(length(D), diversity(model, "renyi", order = 0))
+  ## max: the number of destinations with a positive flow (some are zero)
+  expect_true(any(D == 0))
+  expect_equal(sum(D > 0), diversity(model, "renyi", order = 0))
   ## terminals (error because non squared)
   expect_error(diversity(model, "RW"))
   expect_error(diversity(model, "ND"))
@@ -51,7 +52,7 @@ test_that("diversity computes what is expected for attractivenesses", {
   D <- attractiveness(model)
   D <- D / sum(D)
   ## Shannon
-  expect_equal(-sum(D * log(D)), log(diversity(model, activity = "attractiveness")))
+  expect_equal(-sum(D[D > 0] * log(D[D > 0])), log(diversity(model, activity = "attractiveness")))
   ## Some Rényi
   orders <- c(0.5, 1.5, 3)
   for (gamma in orders) {
@@ -62,7 +63,7 @@ test_that("diversity computes what is expected for attractivenesses", {
   }
   ## special Rényi
   ## Shannon
-  expect_equal(-sum(D * log(D)), log(diversity(model, "renyi",
+  expect_equal(-sum(D[D > 0] * log(D[D > 0])), log(diversity(model, "renyi",
     order = 1,
     activity = "attractiveness"
   )))
@@ -71,8 +72,10 @@ test_that("diversity computes what is expected for attractivenesses", {
     order = Inf,
     activity = "attractiveness"
   )))
-  ## max
-  expect_equal(length(D), diversity(model, "renyi",
+  ## max: the number of destinations with a positive attractiveness (some
+  ## are zero)
+  expect_true(any(D == 0))
+  expect_equal(sum(D > 0), diversity(model, "renyi",
     order = 0,
     activity = "attractiveness"
   ))
@@ -108,6 +111,35 @@ test_that("diversity computes what is expected on sim lists", {
       expect_equal(divs[k], diversity(models[[k]], "renyi", order = gamma))
     }
   }
+  ## with conversion factors that differ between destinations, the
+  ## attractivenesses and the destination flows have different distributions
+  kappa <- seq(0.5, 2, length.out = 25)
+  kappa_models <- grid_blvim(config$costs,
+    config$X,
+    alphas,
+    betas,
+    config$Z,
+    kappa = kappa,
+    bipartite = FALSE,
+    precision = .Machine$double.eps^0.5
+  )
+  for (gamma in orders) {
+    divs <- grid_diversity(kappa_models, "renyi",
+      order = gamma, activity = "attractiveness"
+    )
+    expect_equal(divs, diversity(kappa_models, "renyi",
+      order = gamma, activity = "attractiveness"
+    ))
+    for (k in seq_along(kappa_models)) {
+      expect_equal(divs[k], diversity(kappa_models[[k]], "renyi",
+        order = gamma, activity = "attractiveness"
+      ))
+    }
+  }
+  expect_false(isTRUE(all.equal(
+    grid_diversity(kappa_models, activity = "attractiveness"),
+    grid_diversity(kappa_models)
+  )))
   for (term_def in c("ND", "RW")) {
     divs <- grid_diversity(models, term_def)
     ddivs <- diversity(models, term_def)
